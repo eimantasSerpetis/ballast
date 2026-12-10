@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Ballast.Core\Ballast.Core.csproj" />
+    <ProjectReference Include="..\..\Ballast.Platform\Ballast.Platform.csproj" />
   </ItemGroup>
 
   <ItemGroup>

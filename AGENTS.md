@@ -26,6 +26,8 @@ Instructions for AI coding agents working on Ballast (disk analyzer + cleanup su
 - Acceptance criteria in the slice file are met
 - Slice's "How to run" section is accurate, and a runnable artifact exists
 - The slice file's "Done notes" section is filled in using the format below
+- At the end of every slice: commit everything with the message `Slice NN: <name>` and push to `origin/main` (never commit secrets or files from `%LOCALAPPDATA%\Ballast`)
+- From slice 01 onward: after pushing, watch the GitHub Actions run (`gh run watch`) until it finishes. If it fails, read the failure log, fix, commit, and push again — at most 2 attempts; then report the failure honestly in Done notes. A slice is not done while its CI run is red.
 
 ## Done notes format (write into the slice file, not chat)
 ```
