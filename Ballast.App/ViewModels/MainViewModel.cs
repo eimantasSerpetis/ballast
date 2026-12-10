@@ -30,6 +30,14 @@ public sealed class MainViewModel : ViewModelBase
         StatsText = summary.StatsText;
         Drives = [.. drives];
         Tree = treeRoot is null ? null : new TreeTabViewModel(treeRoot);
+        Largest = treeRoot is null ? null : new LargestTabViewModel(treeRoot, LocateInTree);
+        if (Largest is not null)
+        {
+            // Tree-tab filter indicator tracks the Largest tab's applied chips.
+            Largest.PropertyChanged += (_, _) => RefreshTreeFilterIndicator();
+        }
+
+        RefreshTreeFilterIndicator();
         ReScanCommand = reScan is null ? null : new RelayCommand(reScan);
         ToggleSkippedDetailsCommand = new RelayCommand(
             () => IsSkippedDetailsVisible = !IsSkippedDetailsVisible);
@@ -72,7 +80,50 @@ public sealed class MainViewModel : ViewModelBase
 
     public bool HasTree => Tree is not null;
 
-    public string SelectedTab { get; set; } = "Tree";
+    /// <summary>Largest tab content (top files/folders + filters); null without a tree.</summary>
+    public LargestTabViewModel? Largest { get; }
+
+    public bool HasLargest => Largest is not null;
+
+    /// <summary>Read-only filter indicator for the Tree tab, e.g. "Filters applied: ext=mp4".</summary>
+    public string TreeFilterIndicatorText { get; private set; } = "";
+
+    public bool HasTreeFilters => TreeFilterIndicatorText.Length > 0;
+
+    private int _selectedTabIndex;
+
+    /// <summary>Index of the active tab in the main window's TabControl (0 = Tree).</summary>
+    public int SelectedTabIndex
+    {
+        get => _selectedTabIndex;
+        set => SetProperty(ref _selectedTabIndex, value);
+    }
+
+    /// <summary>Click-to-locate from the Largest tab: switch to Tree and drill to the row.</summary>
+    private void LocateInTree(SizeNode node)
+    {
+        if (Tree is null)
+        {
+            return;
+        }
+
+        var folder = node.IsDirectory ? node : node.Parent ?? node;
+        if (folder.IsDirectory)
+        {
+            Tree.NavigateInto(folder);
+        }
+
+        SelectedTabIndex = 0;
+    }
+
+    private void RefreshTreeFilterIndicator()
+    {
+        var description = Largest is null ? "" : Largest.AppliedDescription;
+        TreeFilterIndicatorText =
+            description.Length == 0 ? "" : $"Filters applied (read-only view): {description}";
+        RaisePropertyChanged(nameof(TreeFilterIndicatorText));
+        RaisePropertyChanged(nameof(HasTreeFilters));
+    }
 }
 
 /// <summary>Immutable totals of a finished (or cancelled) scan, for display.</summary>

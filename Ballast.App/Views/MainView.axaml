@@ -11,6 +11,9 @@
     <DataTemplate DataType="vm:TreeTabViewModel">
       <views:TreeTabView />
     </DataTemplate>
+    <DataTemplate DataType="vm:LargestTabViewModel">
+      <views:LargestTabView />
+    </DataTemplate>
   </UserControl.DataTemplates>
   <Grid RowDefinitions="Auto,Auto,*" Margin="0">
     <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="16,12" ColumnSpacing="12">
@@ -81,16 +84,22 @@
         </ScrollViewer>
       </Border>
 
-      <!-- Tab content lands in slices 05-09; Tree lives since 05, others still placeholders -->
-      <TabControl Grid.Column="1" SelectedIndex="0" Margin="12,0,12,12">
+      <!-- Tab content lands in slices 05-09; Tree since 05, Largest since 06, others placeholders -->
+      <TabControl Grid.Column="1" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}" Margin="12,0,12,12">
         <TabItem Header="Tree">
-          <ContentControl Content="{Binding Tree}" />
+          <Grid RowDefinitions="Auto,*">
+            <TextBlock Text="{Binding TreeFilterIndicatorText}" FontSize="12" Opacity="0.7"
+                       Margin="12,4,0,2"
+                       IsVisible="{Binding HasTreeFilters}"
+                       ToolTip.Tip="Filters applied on the Largest tab also narrow this read-only view" />
+            <ContentControl Grid.Row="1" Content="{Binding Tree}" />
+          </Grid>
         </TabItem>
         <TabItem Header="Treemap">
           <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />
         </TabItem>
         <TabItem Header="Largest">
-          <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />
+          <ContentControl Content="{Binding Largest}" />
         </TabItem>
         <TabItem Header="Suggestions">
           <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />

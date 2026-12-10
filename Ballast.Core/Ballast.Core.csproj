@@ -4,4 +4,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Unit tests build synthetic SizeNodes directly (scanner-internal setters). -->
+    <InternalsVisibleTo Include="Ballast.Core.Tests" />
+  </ItemGroup>
+
 </Project>

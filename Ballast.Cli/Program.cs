@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Globalization;
+using Ballast.Core.Filters;
 using Ballast.Core.FileSystem;
 using Ballast.Core.Formatting;
 using Ballast.Core.Reporting;
@@ -26,6 +27,7 @@ internal static class Program
             Console.WriteLine("Ballast v0.1.0-dev");
             Console.WriteLine("Usage: ballast scan <path> [--workers N] [--depth N] [--all] [--out report.json]");
             Console.WriteLine("       ballast bench <path> [--workers N]");
+            Console.WriteLine("       ballast report <report.json> [--top N] [--filter size>=100MB --filter ext=mp4 --filter age>=30d]");
             return 0;
         }
 
@@ -33,6 +35,7 @@ internal static class Program
         {
             "scan" => RunScan(args[1..]),
             "bench" => RunBench(args[1..]),
+            "report" => RunReport(args[1..]),
             _ => UnknownCommand(args[0]),
         };
     }
@@ -42,6 +45,7 @@ internal static class Program
         Console.WriteLine($"Unknown command '{command}'.");
         Console.WriteLine("Usage: ballast scan <path> [--workers N] [--depth N] [--all] [--out report.json]");
         Console.WriteLine("       ballast bench <path> [--workers N]");
+        Console.WriteLine("       ballast report <report.json> [--top N] [--filter size>=100MB --filter ext=mp4 --filter age>=30d]");
         return 2;
     }
 
@@ -255,6 +259,150 @@ internal static class Program
         }
 
         return 0;
+    }
+
+    private static int RunReport(string[] args)
+    {
+        string? reportPath = null;
+        var top = 20;
+        var filterExpressions = new List<string>();
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--top":
+                    if (!TryNextInt(args, ref i, out top) || top < 1)
+                    {
+                        return BadReportUsage("--top requires a positive number.");
+                    }
+
+                    break;
+                case "--filter":
+                    if (i + 1 >= args.Length)
+                    {
+                        return BadReportUsage("--filter requires an expression (e.g. size>=100MB).");
+                    }
+
+                    filterExpressions.Add(args[++i]);
+                    break;
+                default:
+                    if (args[i].StartsWith('-'))
+                    {
+                        return BadReportUsage($"Unknown option '{args[i]}'.");
+                    }
+
+                    if (reportPath is not null)
+                    {
+                        return BadReportUsage("Multiple report paths given.");
+                    }
+
+                    reportPath = args[i];
+                    break;
+            }
+        }
+
+        if (reportPath is null)
+        {
+            return BadReportUsage("Missing <report.json> path.");
+        }
+
+        NodeFilter filter;
+        try
+        {
+            filter = FilterParser.Parse(filterExpressions);
+        }
+        catch (FormatException ex)
+        {
+            Console.WriteLine(ex.Message);
+            return 2;
+        }
+
+        ScanReport report;
+        try
+        {
+            using var stream = new FileStream(reportPath, FileMode.Open, FileAccess.Read);
+            report = ScanReport.Load(stream);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to read report {reportPath}: {ex.Message}");
+            return 1;
+        }
+
+        var root = report.ToTree();
+        var asOf = DateTimeOffset.UtcNow;
+
+        Console.WriteLine(
+            $"Report {reportPath}: root {report.RootPath}, " +
+            $"{report.Statistics.Files} files, generated {report.GeneratedUtc.ToLocalTime():yyyy-MM-dd HH:mm}" +
+            (report.Cancelled ? " (cancelled scan — partial totals)" : ""));
+        Console.WriteLine(filter.IsEmpty ? "Filter: (none)" : $"Filter: {DescribeFilter(filter)}");
+        Console.WriteLine();
+
+        PrintTopTable("files", LargestQuery.TopFiles(root, top, filter, asOf), top);
+        var fileTotals = LargestQuery.FileTotals(root, filter, asOf);
+        Console.WriteLine(
+            $"Files matching filter: {fileTotals.Count.ToString("N0", CultureInfo.InvariantCulture)} " +
+            $"({FormatSize(fileTotals.Bytes)})");
+        Console.WriteLine();
+
+        PrintTopTable("folders", LargestQuery.TopFolders(root, top, filter, asOf), top);
+        var folderTotals = LargestQuery.FolderTotals(root, filter, asOf);
+        Console.WriteLine(
+            $"Folders matching filter: {folderTotals.Count.ToString("N0", CultureInfo.InvariantCulture)} " +
+            $"({FormatSize(folderTotals.Bytes)})");
+
+        return 0;
+    }
+
+    private static void PrintTopTable(string kind, IReadOnlyList<SizeNode> rows, int top)
+    {
+        Console.WriteLine($"Top {Math.Min(top, Math.Max(rows.Count, 1))} {kind} (size desc):");
+        var rank = 1;
+        foreach (var node in rows)
+        {
+            var modified = node.ModifiedUtc == DateTimeOffset.MinValue
+                ? "-"
+                : node.ModifiedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            Console.WriteLine(
+                string.Create(CultureInfo.InvariantCulture,
+                    $"{rank,4}  {FormatSize(node.TotalSize),9}  {modified}  {node.FullPath}"));
+            rank++;
+        }
+
+        if (rows.Count == 0)
+        {
+            Console.WriteLine("  (nothing matches)");
+        }
+    }
+
+    private static string DescribeFilter(NodeFilter filter)
+    {
+        var parts = new List<string>();
+        if (filter.Extension is { } extension)
+        {
+            parts.Add($"ext={extension.TrimStart('.')}");
+        }
+
+        if (filter.MinSize is { } minSize)
+        {
+            parts.Add($"size>={FormatSize(minSize)}");
+        }
+
+        if (filter.MinAge is { } minAge)
+        {
+            parts.Add($"age>={minAge.TotalDays.ToString("0.#", CultureInfo.InvariantCulture)}d");
+        }
+
+        return string.Join(", ", parts);
+    }
+
+    private static int BadReportUsage(string message)
+    {
+        Console.WriteLine(message);
+        Console.WriteLine("Usage: ballast report <report.json> [--top N] [--filter size>=100MB --filter ext=mp4 --filter age>=30d]");
+        return 2;
     }
 
     private static bool TryNextInt(string[] args, ref int i, out int value)

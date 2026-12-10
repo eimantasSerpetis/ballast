@@ -1,0 +1,106 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="860" d:DesignHeight="460"
+             x:Class="Ballast.App.Views.LargestTabView"
+             x:DataType="vm:LargestTabViewModel"
+             xmlns:vm="using:Ballast.App.ViewModels">
+  <!-- Slice 06: top-100 files + top-50 folders tables over the cached tree, with filter chips -->
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="12,8,12,8">
+    <!-- Filter bar: three fields + apply + applied chips -->
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,90,Auto,90,Auto,90,Auto,*" ColumnSpacing="6">
+      <TextBlock Text="ext" VerticalAlignment="Center" Opacity="0.7" />
+      <TextBox Grid.Column="1" Text="{Binding ExtensionText}" PlaceholderText="mp4" MinWidth="90" />
+      <TextBlock Grid.Column="2" Text="size ≥" VerticalAlignment="Center" Opacity="0.7" />
+      <TextBox Grid.Column="3" Text="{Binding MinSizeText}" PlaceholderText="100MB" MinWidth="90" />
+      <TextBlock Grid.Column="4" Text="age ≥" VerticalAlignment="Center" Opacity="0.7" />
+      <TextBox Grid.Column="5" Text="{Binding MinAgeText}" PlaceholderText="30d" MinWidth="90" />
+      <Button Grid.Column="6" Content="Apply" Command="{Binding ApplyFiltersCommand}" Padding="12,2" />
+      <ItemsControl Grid.Column="7" ItemsSource="{Binding Chips}" VerticalAlignment="Center">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" Spacing="4" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:FilterChipViewModel">
+            <Border CornerRadius="10" Padding="8,1" Background="{DynamicResource SystemAccentColorDark1}">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="{Binding Label}" FontSize="12" VerticalAlignment="Center" />
+                <Button Content="✕" Command="{Binding RemoveCommand}" Padding="2,0"
+                        MinWidth="16" MinHeight="16" Background="Transparent" BorderThickness="0"
+                        FontSize="10" ToolTip.Tip="Remove this filter" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Grid>
+
+    <TextBlock Grid.Row="1" Text="{Binding ErrorText}" Foreground="OrangeRed" FontSize="12"
+               Margin="0,3,0,0" IsVisible="{Binding HasError}" />
+
+    <!-- Totals line: file totals + folder totals side by side -->
+    <Grid Grid.Row="2" ColumnDefinitions="*,*,Auto" Margin="0,3,0,0">
+      <TextBlock Text="{Binding FilesTotalText}" FontSize="12" Opacity="0.7"
+                 ToolTip.Tip="All matching files (not just the visible top rows)" />
+      <TextBlock Grid.Column="1" Text="{Binding FoldersTotalText}" FontSize="12" Opacity="0.7" Margin="0,0,8,0"
+                 ToolTip.Tip="All matching folders (not just the visible top rows)" />
+      <TextBlock Grid.Column="2" Text="{Binding AppliedDescription}" FontSize="12" Opacity="0.5"
+                 IsVisible="{Binding HasChips}" />
+    </Grid>
+
+    <!-- Two top tables side by side -->
+    <Grid Grid.Row="3" ColumnDefinitions="3*,2*" ColumnSpacing="12" Margin="0,6,0,0">
+      <Grid RowDefinitions="Auto,*">
+        <TextBlock Text="Top 100 files" FontWeight="SemiBold" Opacity="0.85" Margin="0,0,0,4" />
+        <ListBox Grid.Row="1" x:Name="FilesList" ItemsSource="{Binding Files}"
+                 DoubleTapped="OnRowDoubleTapped" KeyDown="OnKeyDown" Margin="0,0,0,8">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:LargestRowViewModel">
+              <Grid ColumnDefinitions="28,*,Auto,96,100" ColumnSpacing="6">
+                <TextBlock Text="{Binding Rank}" TextAlignment="Right" VerticalAlignment="Center"
+                           Opacity="0.5" FontSize="11" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding PathText}" />
+                  <TextBlock Text="{Binding PathText}" FontSize="10" Opacity="0.5"
+                             TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="3" Text="{Binding SizeText}" TextAlignment="Right"
+                           VerticalAlignment="Center" ToolTip.Tip="{Binding SizeToolTip}" />
+                <TextBlock Grid.Column="4" Text="{Binding ModifiedText}" VerticalAlignment="Center"
+                           Opacity="0.8" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+      <Grid Grid.Column="1" RowDefinitions="Auto,*">
+        <TextBlock Text="Top 50 folders" FontWeight="SemiBold" Opacity="0.85" Margin="0,0,0,4" />
+        <ListBox Grid.Row="1" x:Name="FoldersList" ItemsSource="{Binding Folders}"
+                 DoubleTapped="OnRowDoubleTapped" KeyDown="OnKeyDown">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:LargestRowViewModel">
+              <Grid ColumnDefinitions="28,*,Auto,96,100" ColumnSpacing="6">
+                <TextBlock Text="{Binding Rank}" TextAlignment="Right" VerticalAlignment="Center"
+                           Opacity="0.5" FontSize="11" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding PathText}" />
+                  <TextBlock Text="{Binding PathText}" FontSize="10" Opacity="0.5"
+                             TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="3" Text="{Binding SizeText}" TextAlignment="Right"
+                           VerticalAlignment="Center" ToolTip.Tip="{Binding SizeToolTip}" />
+                <TextBlock Grid.Column="4" Text="{Binding ModifiedText}" VerticalAlignment="Center"
+                           Opacity="0.8" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

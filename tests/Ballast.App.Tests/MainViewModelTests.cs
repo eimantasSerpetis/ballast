@@ -82,6 +82,60 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public void LocateFromLargestTab_SwitchesToTree_AndDrillsToRow()
+    {
+        var fs = new TreeFake.FileSystem()
+            .AddDirectory(@"C:\root")
+            .AddFile(@"C:\root\videos\big.mp4", 500)
+            .AddFile(@"C:\root\docs\small.txt", 5);
+        var result = TreeFake.Scan(fs, @"C:\root");
+        var main = new MainViewModel(Summary(), [DriveRowViewModel.From(TestDrive)], treeRoot: result.Root);
+
+        Assert.True(main.HasLargest);
+        main.SelectedTabIndex = 2; // user is on the Largest tab
+
+        // Locate a file: Tree tab navigates to its parent folder and becomes active.
+        main.Largest!.Locate(main.Largest.Files.Single(f => f.Name == "big.mp4"));
+        Assert.Equal(0, main.SelectedTabIndex);
+        Assert.Equal(@"C:\root\videos", main.Tree!.CurrentFolderPath);
+
+        // Locate a folder row: drills into the folder itself.
+        main.Largest.Locate(main.Largest.Folders.Single(f => f.Name == "docs"));
+        Assert.Equal(@"C:\root\docs", main.Tree.CurrentFolderPath);
+    }
+
+    [Fact]
+    public void TreeFilterIndicator_TracksLargestChips()
+    {
+        var fs = new TreeFake.FileSystem()
+            .AddDirectory(@"C:\root")
+            .AddFile(@"C:\root\a.mp4", 100);
+        var result = TreeFake.Scan(fs, @"C:\root");
+        var main = new MainViewModel(Summary(), [DriveRowViewModel.From(TestDrive)], treeRoot: result.Root);
+
+        Assert.False(main.HasTreeFilters);
+        Assert.Equal("", main.TreeFilterIndicatorText);
+
+        main.Largest!.MinSizeText = "50B";
+        main.Largest.ApplyFiltersCommand.Execute(null);
+
+        Assert.True(main.HasTreeFilters);
+        Assert.Contains("size", main.TreeFilterIndicatorText, StringComparison.Ordinal);
+
+        main.Largest.RemoveChip("size");
+        Assert.False(main.HasTreeFilters);
+    }
+
+    [Fact]
+    public void WithoutTreeRoot_HasNoLargest_AndNoIndicator()
+    {
+        var main = new MainViewModel(Summary(), [DriveRowViewModel.From(TestDrive)]);
+        Assert.False(main.HasLargest);
+        Assert.Null(main.Largest);
+        Assert.False(main.HasTreeFilters);
+    }
+
+    [Fact]
     public void ReScanCommand_RestartsTheScanOfTheSameRoot()
     {
         var scanCount = 0;
