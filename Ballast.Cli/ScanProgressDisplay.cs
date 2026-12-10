@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Ballast.Core.Formatting;
 using Ballast.Core.Scanning;
 
 namespace Ballast.Cli;
@@ -155,26 +156,9 @@ internal sealed class ScanProgressDisplay : IProgress<ScanProgress>, IDisposable
         }
     }
 
-    internal static string FormatElapsed(TimeSpan elapsed)
-    {
-        var minutes = (int)(elapsed.TotalMinutes > 99 ? 99 : elapsed.TotalMinutes);
-        return $"{minutes:D2}:{elapsed.Seconds:D2}";
-    }
+    internal static string FormatElapsed(TimeSpan elapsed) => DisplayFormat.FormatElapsed(elapsed);
 
-    internal static string FormatEta(TimeSpan eta)
-    {
-        if (eta < TimeSpan.FromMinutes(1))
-        {
-            return $"{Math.Max(1, (int)Math.Round(eta.TotalSeconds))} s";
-        }
-
-        if (eta < TimeSpan.FromHours(1))
-        {
-            return $"{(int)Math.Round(eta.TotalMinutes)} min";
-        }
-
-        return $"{eta.TotalHours.ToString("0.#", CultureInfo.InvariantCulture)} h";
-    }
+    internal static string FormatEta(TimeSpan eta) => DisplayFormat.FormatEta(eta);
 
     public void Dispose()
     {

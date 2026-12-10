@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/tests/">
+    <Project Path="tests/Ballast.App.Tests/Ballast.App.Tests.csproj" />
     <Project Path="tests/Ballast.Core.Tests/Ballast.Core.Tests.csproj" />
     <Project Path="tests/Ballast.IntegrationTests/Ballast.IntegrationTests.csproj" />
   </Folder>

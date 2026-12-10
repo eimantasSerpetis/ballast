@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Globalization;
 using Ballast.Core.FileSystem;
+using Ballast.Core.Formatting;
 using Ballast.Core.Reporting;
 using Ballast.Core.Scanning;
 using Ballast.Platform;
@@ -129,7 +130,7 @@ internal static class Program
             $"Scanned in {stopwatch.Elapsed.TotalSeconds.ToString("0.0#", CultureInfo.InvariantCulture)} s: " +
             $"{stats.Files} files, {stats.Directories} directories, " +
             $"{stats.ReparsePoints} reparse points (not followed), {stats.Errors} errors");
-        Console.WriteLine($"Total size: {FormatSize(result.Root.TotalSize)}");
+        Console.WriteLine($"Total size: {DisplayFormat.FormatSize(result.Root.TotalSize)}");
 
         if (result.Cancelled)
         {
@@ -315,19 +316,5 @@ internal static class Program
         return $"{percent.ToString(CultureInfo.InvariantCulture)}%";
     }
 
-    internal static string FormatSize(long bytes)
-    {
-        string[] units = ["B", "KB", "MB", "GB", "TB"];
-        double value = bytes;
-        var unit = 0;
-        while (value >= 1024 && unit < units.Length - 1)
-        {
-            value /= 1024;
-            unit++;
-        }
-
-        return unit == 0
-            ? $"{value.ToString("0", CultureInfo.InvariantCulture)} {units[unit]}"
-            : $"{value.ToString("0.0", CultureInfo.InvariantCulture)} {units[unit]}";
-    }
+    internal static string FormatSize(long bytes) => DisplayFormat.FormatSize(bytes);
 }

@@ -2,8 +2,27 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        xmlns:vm="using:Ballast.App.ViewModels"
+        xmlns:views="using:Ballast.App.Views"
+        mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="560"
+        x:DataType="vm:ShellViewModel"
         x:Class="Ballast.App.MainWindow"
-        Title="Ballast.App">
-    Welcome to Avalonia!
+        Title="Ballast"
+        Width="1000" Height="660"
+        MinWidth="720" MinHeight="480">
+    <Window.DataTemplates>
+        <DataTemplate DataType="vm:TargetViewModel">
+            <views:TargetView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:ProgressViewModel">
+            <views:ProgressView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:MainViewModel">
+            <views:MainView />
+        </DataTemplate>
+    </Window.DataTemplates>
+
+    <ContentControl Content="{Binding CurrentPage}"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch" />
 </Window>

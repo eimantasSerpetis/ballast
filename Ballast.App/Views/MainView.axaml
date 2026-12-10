@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="560"
+             x:Class="Ballast.App.Views.MainView"
+             x:DataType="vm:MainViewModel"
+             xmlns:vm="using:Ballast.App.ViewModels">
+  <Grid RowDefinitions="Auto,*" Margin="0">
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="16,12" ColumnSpacing="12">
+      <TextBlock Text="Ballast" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <!-- Breadcrumb placeholder; Tree/Treemap tabs share it from slice 05 on -->
+      <TextBlock Grid.Column="1" Text="{Binding BreadcrumbText}" FontSize="14"
+                 Opacity="0.75" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      <Border Grid.Column="2" CornerRadius="4" Padding="8,3" IsVisible="{Binding HasSkipped}"
+              Background="{DynamicResource SystemAccentColorDark1}">
+        <TextBlock Text="{Binding SkippedText}" FontSize="12" />
+      </Border>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="220,*">
+      <Border BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+              BorderThickness="0,0,1,0">
+        <ScrollViewer>
+          <StackPanel Margin="8" Spacing="8">
+            <TextBlock Text="Drives" FontWeight="SemiBold" Opacity="0.8" />
+            <ItemsControl ItemsSource="{Binding Drives}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DriveRowViewModel">
+                  <StackPanel Spacing="2" Margin="0,2">
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding UsageText}" FontSize="11" Opacity="0.65" />
+                    <ProgressBar Value="{Binding UsedFraction}" Maximum="1" Height="4" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="Scanned root" FontWeight="SemiBold" Opacity="0.8" Margin="0,8,0,0" />
+            <TextBlock Text="{Binding ScannedRoot}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding StatsText}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <!-- Tab content lands in slices 05-09; empty states only for now -->
+      <TabControl Grid.Column="1" SelectedIndex="0" Margin="12,0,12,12">
+        <TabItem Header="Tree">
+          <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />
+        </TabItem>
+        <TabItem Header="Treemap">
+          <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />
+        </TabItem>
+        <TabItem Header="Largest">
+          <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />
+        </TabItem>
+        <TabItem Header="Suggestions">
+          <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />
+        </TabItem>
+        <TabItem Header="Queue">
+          <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />
+        </TabItem>
+      </TabControl>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="700" d:DesignHeight="380"
+             x:Class="Ballast.App.Views.ProgressView"
+             x:DataType="vm:ProgressViewModel"
+             xmlns:vm="using:Ballast.App.ViewModels">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" Margin="24" RowSpacing="14">
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Content="Cancel" Command="{Binding CancelCommand}" MinWidth="100" />
+    </Grid>
+
+    <!-- Animated bar only: honest counters, no fake percentage (decision 18) -->
+    <ProgressBar Grid.Row="1" IsIndeterminate="True" Height="6" />
+
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="12">
+      <TextBlock Text="{Binding FilesText}" FontSize="16" />
+      <TextBlock Text="{Binding SizeText}" FontSize="16" />
+      <TextBlock FontSize="16" Opacity="0.85" Text="{Binding ElapsedText}" />
+      <TextBlock FontSize="16" Opacity="0.85" Text="elapsed" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="16">
+      <TextBlock Text="{Binding RateText}" Opacity="0.85" />
+      <TextBlock Text="{Binding EtaText}" IsVisible="{Binding HasEta}"
+                 Opacity="0.85" FontWeight="Medium" />
+    </StackPanel>
+
+    <TextBlock Grid.Row="4" Text="{Binding CurrentDirectory}" Opacity="0.65"
+               TextTrimming="CharacterEllipsis" />
+
+    <Border Grid.Row="5" HorizontalAlignment="Left" CornerRadius="4" Padding="8,4"
+            Background="{DynamicResource SystemAccentColorDark1}" IsVisible="{Binding HasSkipped}">
+      <TextBlock Text="{Binding SkippedText}" FontSize="12" />
+    </Border>
+  </Grid>
+</UserControl>
