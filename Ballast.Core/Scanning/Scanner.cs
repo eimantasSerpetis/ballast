@@ -45,6 +45,7 @@ public static class Scanner
         IFileSystem fileSystem,
         string rootPath,
         ScannerOptions? options = null,
+        IProgress<ScanProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
@@ -55,16 +56,18 @@ public static class Scanner
             workerCount = 1;
         }
 
-        var session = new ScanSession(fileSystem, cancellationToken);
+        var session = new ScanSession(fileSystem, progress, cancellationToken);
         return session.Run(rootPath, workerCount);
     }
 
-    private sealed class ScanSession(IFileSystem fileSystem, CancellationToken cancellationToken)
+    private sealed class ScanSession(IFileSystem fileSystem, IProgress<ScanProgress>? progress, CancellationToken cancellationToken)
     {
         private readonly ConcurrentQueue<(SizeNode Node, string Path)> _queue = new();
         private readonly ConcurrentBag<ScanError> _errors = [];
         private long _files;
+        private long _bytes;
         private long _directories;
+        private long _pendingDirectories;
         private long _reparsePoints;
         private int _rootComplete;
 
@@ -80,7 +83,7 @@ public static class Scanner
                 return BuildResult(root, cancelled: cancellationToken.IsCancellationRequested);
             }
 
-            _queue.Enqueue((root, rootPath));
+            EnqueueDirectory(root, rootPath);
 
             var workers = new Task[workerCount];
             for (var i = 0; i < workerCount; i++)
@@ -105,6 +108,7 @@ public static class Scanner
 
                 if (_queue.TryDequeue(out var item))
                 {
+                    Interlocked.Decrement(ref _pendingDirectories);
                     Process(item.Node, item.Path);
                     spin.Reset();
                     continue;
@@ -144,6 +148,7 @@ public static class Scanner
                 _errors.Add(new ScanError(path, kind, read.ErrorMessage));
                 node.HasErrors = true;
                 Complete(node);
+                ReportProgress(path);
                 return;
             }
 
@@ -199,13 +204,37 @@ public static class Scanner
             node.PendingChildren = toEnqueue.Count;
             foreach (var (child, childPath) in toEnqueue)
             {
-                _queue.Enqueue((child, childPath));
+                EnqueueDirectory(child, childPath);
             }
 
             if (toEnqueue.Count == 0)
             {
                 Complete(node);
             }
+
+            if (fileSize > 0)
+            {
+                Interlocked.Add(ref _bytes, fileSize);
+            }
+
+            ReportProgress(path);
+        }
+
+        private void EnqueueDirectory(SizeNode node, string path)
+        {
+            Interlocked.Increment(ref _pendingDirectories);
+            _queue.Enqueue((node, path));
+        }
+
+        private void ReportProgress(string? currentDirectory)
+        {
+            progress?.Report(new ScanProgress(
+                Files: Interlocked.Read(ref _files),
+                Bytes: Interlocked.Read(ref _bytes),
+                DirectoriesDiscovered: Interlocked.Read(ref _directories),
+                DirectoriesPending: Interlocked.Read(ref _pendingDirectories),
+                Errors: _errors.Count,
+                CurrentDirectory: currentDirectory));
         }
 
         /// <summary>Finalizes a node's totals and propagates completion to ancestors.</summary>
@@ -237,6 +266,8 @@ public static class Scanner
         {
             var errors = _errors.ToArray();
             Array.Sort(errors, static (a, b) => string.CompareOrdinal(a.Path, b.Path));
+
+            ReportProgress(null); // final snapshot: counters frozen, no current directory
 
             return new ScanResult
             {

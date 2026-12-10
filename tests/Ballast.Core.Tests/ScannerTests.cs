@@ -236,7 +236,7 @@ public class ScannerTests
 
         using var cts = new CancellationTokenSource();
         var task = Task.Run(() => Scanner.Scan(
-            fs, "C:\\root", new ScannerOptions { WorkerCount = 1 }, cts.Token));
+            fs, "C:\\root", new ScannerOptions { WorkerCount = 1 }, progress: null, cts.Token));
 
         Assert.True(started.Wait(TimeSpan.FromSeconds(5)), "scan never started reading");
         cts.Cancel();
@@ -259,7 +259,7 @@ public class ScannerTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        var result = Scanner.Scan(fs, "C:\\root", ScannerOptions.Default, cts.Token);
+        var result = Scanner.Scan(fs, "C:\\root", ScannerOptions.Default, progress: null, cts.Token);
 
         Assert.True(result.Cancelled);
     }

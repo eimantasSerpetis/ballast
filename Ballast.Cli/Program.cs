@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Globalization;
 using Ballast.Core.FileSystem;
+using Ballast.Core.Reporting;
 using Ballast.Core.Scanning;
 using Ballast.Platform;
 
@@ -22,13 +23,15 @@ internal static class Program
         if (args.Length == 0)
         {
             Console.WriteLine("Ballast v0.1.0-dev");
-            Console.WriteLine("Usage: ballast scan <path> [--workers N] [--depth N] [--all]");
+            Console.WriteLine("Usage: ballast scan <path> [--workers N] [--depth N] [--all] [--out report.json]");
+            Console.WriteLine("       ballast bench <path> [--workers N]");
             return 0;
         }
 
         return args[0] switch
         {
             "scan" => RunScan(args[1..]),
+            "bench" => RunBench(args[1..]),
             _ => UnknownCommand(args[0]),
         };
     }
@@ -36,13 +39,15 @@ internal static class Program
     private static int UnknownCommand(string command)
     {
         Console.WriteLine($"Unknown command '{command}'.");
-        Console.WriteLine("Usage: ballast scan <path> [--workers N] [--depth N] [--all]");
+        Console.WriteLine("Usage: ballast scan <path> [--workers N] [--depth N] [--all] [--out report.json]");
+        Console.WriteLine("       ballast bench <path> [--workers N]");
         return 2;
     }
 
     private static int RunScan(string[] args)
     {
         string? path = null;
+        string? outPath = null;
         var workers = 0;
         var depth = 3;
         var showAll = false;
@@ -65,6 +70,13 @@ internal static class Program
                     break;
                 case "--all":
                     showAll = true;
+                    break;
+                case "--out":
+                    if (i + 1 >= args.Length || args[i + 1].StartsWith('-'))
+                    {
+                        return BadUsage("--out requires a file path.");
+                    }
+                    outPath = args[++i];
                     break;
                 default:
                     if (args[i].StartsWith('-'))
@@ -101,7 +113,11 @@ internal static class Program
 
         Console.WriteLine($"Scanning {path} with {(workers > 0 ? workers : Environment.ProcessorCount)} workers...");
         var stopwatch = Stopwatch.StartNew();
-        var result = Scanner.Scan(fileSystem, path, new ScannerOptions { WorkerCount = workers }, cts.Token);
+        ScanResult result;
+        using (var display = new ScanProgressDisplay(stopwatch))
+        {
+            result = Scanner.Scan(fileSystem, path, new ScannerOptions { WorkerCount = workers }, display, cts.Token);
+        }
         stopwatch.Stop();
 
         Console.WriteLine();
@@ -117,7 +133,25 @@ internal static class Program
 
         if (result.Cancelled)
         {
-            Console.WriteLine("Scan was cancelled - totals cover completed parts only.");
+            Console.WriteLine(
+                $"Scan was cancelled after {ScanProgressDisplay.FormatElapsed(stopwatch.Elapsed)} - partial totals cover completed parts only; " +
+                $"{stats.Errors} entries skipped.");
+        }
+
+        if (outPath is not null)
+        {
+            var report = ScanReport.FromResult(result, path, DateTimeOffset.UtcNow);
+            try
+            {
+                using var stream = new FileStream(outPath, FileMode.Create, FileAccess.Write);
+                report.Save(stream);
+                Console.WriteLine($"Report saved: {outPath}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to write report to {outPath}: {ex.Message}");
+                return 1;
+            }
         }
 
         if (result.Errors.Count > 0)
@@ -139,8 +173,87 @@ internal static class Program
     private static int BadUsage(string message)
     {
         Console.WriteLine(message);
-        Console.WriteLine("Usage: ballast scan <path> [--workers N] [--depth N] [--all]");
+        Console.WriteLine("Usage: ballast scan <path> [--workers N] [--depth N] [--all] [--out report.json]");
+        Console.WriteLine("       ballast bench <path> [--workers N]");
         return 2;
+    }
+
+    private static int RunBench(string[] args)
+    {
+        string? path = null;
+        int? workers = null;
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--workers":
+                    if (!TryNextInt(args, ref i, out var value) || value < 1)
+                    {
+                        return BadUsage("--workers requires a positive number.");
+                    }
+                    workers = value;
+                    break;
+                default:
+                    if (args[i].StartsWith('-'))
+                    {
+                        return BadUsage($"Unknown option '{args[i]}'.");
+                    }
+                    if (path is not null)
+                    {
+                        return BadUsage("Multiple paths given.");
+                    }
+                    path = args[i];
+                    break;
+            }
+        }
+
+        if (path is null)
+        {
+            return BadUsage("Missing <path>.");
+        }
+
+        var fileSystem = RealFileSystem.Instance;
+        if (!fileSystem.DirectoryExists(path))
+        {
+            Console.WriteLine($"Not a directory: {path}");
+            return 1;
+        }
+
+        var workerCounts = workers is not null
+            ? [workers.Value]
+            : new[] { 1, 4, Environment.ProcessorCount }.Distinct().Order().ToArray();
+
+        Console.WriteLine($"Bench: scanning {path} (results discarded), single run per worker count.");
+        Console.WriteLine("Note: runs share the OS file cache; later runs may benefit from warm cache.");
+
+        var rows = new List<(int Workers, long Files, long Bytes, double ElapsedSeconds, long Errors)>();
+        foreach (var count in workerCounts)
+        {
+            Console.WriteLine($"  Running scan with {count} workers...");
+            var stopwatch = Stopwatch.StartNew();
+            var result = Scanner.Scan(fileSystem, path, new ScannerOptions { WorkerCount = count });
+            stopwatch.Stop();
+            rows.Add((count, result.Statistics.Files, result.Root.TotalSize, stopwatch.Elapsed.TotalSeconds, result.Statistics.Errors));
+        }
+
+        Console.WriteLine();
+        Console.WriteLine("workers      files     MB/s   files/s   elapsed");
+        foreach (var row in rows)
+        {
+            var mbPerSecond = row.ElapsedSeconds > 0 ? row.Bytes / 1_000_000 / row.ElapsedSeconds : 0;
+            var filesPerSecond = row.ElapsedSeconds > 0 ? row.Files / row.ElapsedSeconds : 0;
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"{row.Workers,7}  {row.Files,10:N0}  {mbPerSecond,7:0.#}  {filesPerSecond,9:N0}  {row.ElapsedSeconds,7:0.0}s"));
+        }
+
+        var totalErrors = rows.Sum(r => r.Errors);
+        if (totalErrors > 0)
+        {
+            Console.WriteLine($"Skipped entries during bench runs: {totalErrors}");
+        }
+
+        return 0;
     }
 
     private static bool TryNextInt(string[] args, ref int i, out int value)
@@ -202,7 +315,7 @@ internal static class Program
         return $"{percent.ToString(CultureInfo.InvariantCulture)}%";
     }
 
-    private static string FormatSize(long bytes)
+    internal static string FormatSize(long bytes)
     {
         string[] units = ["B", "KB", "MB", "GB", "TB"];
         double value = bytes;
