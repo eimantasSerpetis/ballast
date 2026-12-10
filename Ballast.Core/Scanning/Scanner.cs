@@ -164,6 +164,7 @@ public static class Scanner
                     FullPath = entry.FullPath,
                     IsDirectory = entry.IsDirectory,
                     IsReparsePoint = entry.IsReparsePoint,
+                    ModifiedUtc = entry.ModifiedUtc,
                     Parent = node,
                 };
                 children.Add(child);

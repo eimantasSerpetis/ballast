@@ -1,4 +1,5 @@
 using Ballast.App.ViewModels;
+using Ballast.Core.FileSystem;
 using Ballast.Core.Platform;
 using Ballast.Core.Scanning;
 
@@ -28,4 +29,121 @@ internal static class ScanResultFactory
         Statistics = new ScanStatistics(files, directories, 0, errors),
         Cancelled = cancelled,
     };
+}
+
+/// <summary>Fixed timestamp applied to every entry unless overridden per file.</summary>
+internal static class TreeFake
+{
+    public static readonly DateTimeOffset Time = new(2026, 3, 4, 5, 6, 7, TimeSpan.Zero);
+
+    /// <summary>Minimal in-memory filesystem; builds real scan trees via <see cref="Scanner"/>.</summary>
+    public sealed class FileSystem : IFileSystem
+    {
+        private sealed class Node
+        {
+            public required string Name { get; init; }
+            public string FullPath { get; set; } = "";
+            public bool IsDirectory { get; init; }
+            public long Length { get; set; }
+            public DateTimeOffset Modified { get; set; } = Time;
+            public Dictionary<string, Node> Children { get; } = new(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private readonly Node _root = new() { Name = "", IsDirectory = true };
+
+        public FileSystem AddFile(string path, long length, DateTimeOffset? modified = null)
+        {
+            var parent = EnsureDirectory(Segments(path)[..^1]);
+            var name = Segments(path)[^1];
+            var node = new Node
+            {
+                Name = name,
+                FullPath = Join(parent.FullPath, name),
+                IsDirectory = false,
+                Length = length,
+                Modified = modified ?? Time,
+            };
+            parent.Children[name] = node;
+            return this;
+        }
+
+        public FileSystem AddDirectory(string path)
+        {
+            EnsureDirectory(Segments(path));
+            return this;
+        }
+
+        public bool DirectoryExists(string path) => Find(Segments(path))?.IsDirectory == true;
+
+        public DirectoryReadResult ReadDirectory(string path)
+        {
+            var node = Find(Segments(path));
+            if (node is null || !node.IsDirectory)
+            {
+                return DirectoryReadResult.Failure(DirectoryReadStatus.NotFound, $"not found: {path}");
+            }
+
+            var entries = node.Children.Values
+                .OrderBy(c => c.Name, StringComparer.Ordinal)
+                .Select(c => new FileEntryInfo(
+                    FullPath: c.FullPath,
+                    Name: c.Name,
+                    IsDirectory: c.IsDirectory,
+                    Length: c.Length,
+                    IsReparsePoint: false,
+                    Attributes: System.IO.FileAttributes.Normal,
+                    CreatedUtc: c.Modified,
+                    ModifiedUtc: c.Modified))
+                .ToList();
+            return DirectoryReadResult.Success(entries);
+        }
+
+        private static string[] Segments(string path) =>
+            path.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+
+        private static string Join(string parent, string name) =>
+            parent.Length == 0 ? name : parent + "\\" + name;
+
+        private Node EnsureDirectory(string[] segments)
+        {
+            var node = _root;
+            foreach (var segment in segments)
+            {
+                if (!node.Children.TryGetValue(segment, out var child))
+                {
+                    child = new Node
+                    {
+                        Name = segment,
+                        FullPath = Join(node.FullPath, segment),
+                        IsDirectory = true,
+                    };
+                    node.Children[segment] = child;
+                }
+
+                node = child;
+            }
+
+            return node;
+        }
+
+        private Node? Find(string[] segments)
+        {
+            var node = _root;
+            foreach (var segment in segments)
+            {
+                if (!node.Children.TryGetValue(segment, out var child))
+                {
+                    return null;
+                }
+
+                node = child;
+            }
+
+            return node;
+        }
+    }
+
+    /// <summary>Scans the fake filesystem synchronously and returns the real result tree.</summary>
+    public static ScanResult Scan(FileSystem fileSystem, string root) =>
+        Scanner.Scan(fileSystem, root);
 }

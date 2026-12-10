@@ -5,20 +5,59 @@
              mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="560"
              x:Class="Ballast.App.Views.MainView"
              x:DataType="vm:MainViewModel"
-             xmlns:vm="using:Ballast.App.ViewModels">
-  <Grid RowDefinitions="Auto,*" Margin="0">
+             xmlns:vm="using:Ballast.App.ViewModels"
+             xmlns:views="using:Ballast.App.Views">
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:TreeTabViewModel">
+      <views:TreeTabView />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+  <Grid RowDefinitions="Auto,Auto,*" Margin="0">
     <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="16,12" ColumnSpacing="12">
       <TextBlock Text="Ballast" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
-      <!-- Breadcrumb placeholder; Tree/Treemap tabs share it from slice 05 on -->
+      <!-- Breadcrumb driven by the Tree tab; shared by later tabs from their slices on -->
+      <ItemsControl Grid.Column="1" ItemsSource="{Binding Tree.Breadcrumb}"
+                    VerticalAlignment="Center" IsVisible="{Binding HasTree}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" Spacing="2" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:BreadcrumbSegmentViewModel">
+            <Button Content="{Binding Label}" Command="{Binding GoCommand}"
+                    Padding="6,0" MinHeight="24" Background="Transparent" BorderThickness="0"
+                    FontSize="14" Opacity="0.85" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
       <TextBlock Grid.Column="1" Text="{Binding BreadcrumbText}" FontSize="14"
-                 Opacity="0.75" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-      <Border Grid.Column="2" CornerRadius="4" Padding="8,3" IsVisible="{Binding HasSkipped}"
-              Background="{DynamicResource SystemAccentColorDark1}">
+                 Opacity="0.75" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                 IsVisible="{Binding !HasTree}" />
+      <Button Grid.Column="2" Content="Re-scan" Command="{Binding ReScanCommand}"
+              VerticalAlignment="Center" Padding="10,2" />
+      <Button Grid.Column="3" CornerRadius="4" IsVisible="{Binding HasSkipped}"
+              Background="{DynamicResource SystemAccentColorDark1}" Padding="8,3"
+              Command="{Binding ToggleSkippedDetailsCommand}"
+              ToolTip.Tip="Show skipped items">
         <TextBlock Text="{Binding SkippedText}" FontSize="12" />
-      </Border>
+      </Button>
     </Grid>
 
-    <Grid Grid.Row="1" ColumnDefinitions="220,*">
+    <!-- Expandable skipped-items details -->
+    <Border Grid.Row="1" Margin="16,0,16,4" IsVisible="{Binding IsSkippedDetailsVisible}"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+            BorderThickness="1" CornerRadius="4" MaxHeight="140">
+      <ListBox ItemsSource="{Binding SkippedDetails}" FontSize="12" Padding="4">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding}" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="220,*">
       <Border BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
               BorderThickness="0,0,1,0">
         <ScrollViewer>
@@ -42,10 +81,10 @@
         </ScrollViewer>
       </Border>
 
-      <!-- Tab content lands in slices 05-09; empty states only for now -->
+      <!-- Tab content lands in slices 05-09; Tree lives since 05, others still placeholders -->
       <TabControl Grid.Column="1" SelectedIndex="0" Margin="12,0,12,12">
         <TabItem Header="Tree">
-          <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />
+          <ContentControl Content="{Binding Tree}" />
         </TabItem>
         <TabItem Header="Treemap">
           <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />

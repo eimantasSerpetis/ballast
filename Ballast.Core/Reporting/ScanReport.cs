@@ -14,6 +14,7 @@ public sealed record ReportNode(
     long TotalSize,
     bool IsComplete,
     bool HasErrors,
+    DateTimeOffset ModifiedUtc,
     int ParentIndex);
 
 /// <summary>
@@ -55,6 +56,7 @@ public sealed record ScanReport
                 TotalSize: node.TotalSize,
                 IsComplete: node.IsComplete,
                 HasErrors: node.HasErrors,
+                ModifiedUtc: node.ModifiedUtc,
                 ParentIndex: parentIndex));
             foreach (var child in node.Children)
             {
@@ -102,6 +104,7 @@ public sealed record ScanReport
                 TotalSize = n.TotalSize,
                 IsComplete = n.IsComplete,
                 HasErrors = n.HasErrors,
+                ModifiedUtc = n.ModifiedUtc,
             };
         }
 

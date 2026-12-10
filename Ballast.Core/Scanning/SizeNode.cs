@@ -16,6 +16,9 @@ public sealed class SizeNode
     /// <summary>Junction/symlink directory: recorded, never followed, total size 0.</summary>
     public bool IsReparsePoint { get; init; }
 
+    /// <summary>Entry's last-write time (UTC) as reported by enumeration; MinValue when unknown.</summary>
+    public DateTimeOffset ModifiedUtc { get; internal set; }
+
     /// <summary>Bytes of the files that are direct children of this node.</summary>
     public long FileSize { get; internal set; }
 

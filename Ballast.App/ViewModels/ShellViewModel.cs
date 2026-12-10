@@ -88,7 +88,12 @@ public sealed class ShellViewModel : ViewModelBase
                 Directories: result.Statistics.Directories,
                 TotalBytes: result.Root.TotalSize,
                 Skipped: result.Statistics.Errors);
-            CurrentPage = new MainViewModel(summary, TargetDrives);
+            CurrentPage = new MainViewModel(
+                summary,
+                TargetDrives,
+                treeRoot: result.Root,
+                skippedDetails: result.Errors,
+                reScan: () => StartScan(path));
         }
 
         RaisePropertyChanged(nameof(CurrentPage));

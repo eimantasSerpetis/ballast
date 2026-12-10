@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="700" d:DesignHeight="420"
+             x:Class="Ballast.App.Views.TreeTabView"
+             x:DataType="vm:TreeTabViewModel"
+             xmlns:vm="using:Ballast.App.ViewModels">
+  <!-- Flat virtualized list (slice 05 decision); row column widths match the header -->
+  <Grid RowDefinitions="Auto,*">
+    <Grid Grid.Row="0" Margin="12,0,12,2" ColumnSpacing="8"
+          ColumnDefinitions="28,Auto,*,90,64,76,130">
+      <TextBlock Grid.Column="2" Text="Name" Opacity="0.7" />
+      <TextBlock Grid.Column="3" Text="Size" TextAlignment="Right" Opacity="0.7" />
+      <TextBlock Grid.Column="4" Text="% parent" TextAlignment="Right" Opacity="0.7" />
+      <TextBlock Grid.Column="5" Text="Files" TextAlignment="Right" Opacity="0.7" />
+      <TextBlock Grid.Column="6" Text="Modified" Opacity="0.7" />
+    </Grid>
+    <Panel Grid.Row="1">
+      <ListBox x:Name="RowsList" Margin="8,0,8,8"
+               ItemsSource="{Binding Rows}"
+               SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+               DoubleTapped="OnRowDoubleTapped"
+               KeyDown="OnKeyDown">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:TreeRowViewModel">
+            <Grid ColumnDefinitions="28,Auto,*,90,64,76,130" ColumnSpacing="8">
+              <Button Grid.Column="0" Padding="0" MinWidth="20" MinHeight="20"
+                      Background="Transparent" BorderThickness="0"
+                      Command="{Binding ToggleCommand}"
+                      IsVisible="{Binding HasChildren}">
+                <Panel>
+                  <TextBlock Text="▾" IsVisible="{Binding IsExpanded}" />
+                  <TextBlock Text="▸" IsVisible="{Binding !IsExpanded}" />
+                </Panel>
+              </Button>
+              <Border Grid.Column="1" Width="{Binding Indent}" />
+              <TextBlock Grid.Column="2" Text="{Binding Name}"
+                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                         ToolTip.Tip="{Binding Node.FullPath}" />
+              <TextBlock Grid.Column="3" Text="{Binding SizeText}"
+                         TextAlignment="Right" VerticalAlignment="Center"
+                         ToolTip.Tip="{Binding SizeToolTip}" />
+              <TextBlock Grid.Column="4" Text="{Binding PercentOfParentText}"
+                         TextAlignment="Right" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="5" Text="{Binding FileCountText}"
+                         TextAlignment="Right" VerticalAlignment="Center" Opacity="0.8" />
+              <TextBlock Grid.Column="6" Text="{Binding ModifiedText}"
+                         VerticalAlignment="Center" Opacity="0.8" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Text="No entries." HorizontalAlignment="Center" VerticalAlignment="Center"
+                 IsVisible="{Binding IsEmpty}" Opacity="0.6" />
+    </Panel>
+  </Grid>
+</UserControl>
