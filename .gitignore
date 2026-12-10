@@ -1,0 +1,15 @@
+# Build output
+bin/
+obj/
+
+# Visual Studio / Rider
+.vs/
+*.user
+*.suo
+
+# Test results
+TestResults/
+
+# Kilo live state (config .kilo/agent/*.md and .kilo/kilo.jsonc ARE committed)
+.kilo/worktrees/
+.kilo/agent-manager.json
