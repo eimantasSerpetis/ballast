@@ -50,7 +50,11 @@ Instructions for AI coding agents working on Ballast (disk analyzer + cleanup su
 - `docs/` — planning docs; `docs/slices/NN-*.md` — one file per implementation slice
 
 ## Commands
-Fill these in during the skeleton slice: build, test, run CLI, run app, publish.
+- Build: `dotnet build` (zero warnings required; warnings are errors)
+- Test: `dotnet test` (real-drive integration tests skip unless `BALLAST_TEST_REALPATH` is set)
+- Run CLI: `dotnet run --project Ballast.Cli`
+- Run app: `dotnet run --project Ballast.App`
+- Publish: not implemented yet (tag-triggered single-file publish arrives with slice 10)
 
 ## Communication & token efficiency
 - No progress narration ("Now I will...", "Let me check..."), no restating the task, no praise or filler.

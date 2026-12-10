@@ -1,0 +1,31 @@
+root = true
+
+# All files
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Source code
+[*.{cs,csx}]
+indent_style = space
+indent_size = 4
+end_of_line = lf
+
+# XML-based files (csproj, props, axaml, config)
+[*.{csproj,props,targets,axaml,xml,json,yml,yaml,config}]
+indent_style = space
+indent_size = 2
+
+# Markdown: allow trailing double-space line breaks
+[*.md]
+trim_trailing_whitespace = false
+
+# C# code style: language-based patterns preferred
+[*.cs]
+csharp_style_var_for_built_in_types = false:suggestion
+csharp_style_prefer_pattern_matching = true:suggestion
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_prefer_braces = true:suggestion
+dotnet_style_require_accessibility_modifiers = always:suggestion
+dotnet_diagnostic.CA1707.severity = none

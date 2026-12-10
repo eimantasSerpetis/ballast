@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ballast.Core\Ballast.Core.csproj" />
+    <ProjectReference Include="..\Ballast.Platform\Ballast.Platform.csproj" />
+  </ItemGroup>
+
+</Project>
