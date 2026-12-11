@@ -48,6 +48,15 @@ public sealed class MainViewModel : ViewModelBase
         Queue = treeRoot is null
             ? null
             : new QueueTabViewModel(platformServices, protectedPaths, dispatcher, actionLogPath, openLog);
+        Treemap = treeRoot is null ? null : new TreemapTabViewModel(treeRoot);
+        if (Tree is not null && Treemap is not null)
+        {
+            // Shared navigation (decision 43): the header breadcrumb stays Tree-driven, and the
+            // treemap follows it — zooming the treemap drives the Tree tab, and any Tree-tab
+            // navigation (drill-down, Largest locate, breadcrumb clicks) repoints the treemap.
+            Treemap.ZoomRequested += node => Tree.NavigateInto(node);
+            Tree.Breadcrumb.CollectionChanged += (_, _) => Treemap.SetFolder(Tree.CurrentFolder);
+        }
         if (Largest is not null)
         {
             // Tree-tab filter indicator tracks the Largest tab's applied chips.
@@ -112,6 +121,11 @@ public sealed class MainViewModel : ViewModelBase
     public TreeTabViewModel? Tree { get; }
 
     public bool HasTree => Tree is not null;
+
+    /// <summary>Treemap tab content (shares navigation with the Tree tab); null without a tree.</summary>
+    public TreemapTabViewModel? Treemap { get; }
+
+    public bool HasTreemap => Treemap is not null;
 
     /// <summary>Largest tab content (top files/folders + filters); null without a tree.</summary>
     public LargestTabViewModel? Largest { get; }

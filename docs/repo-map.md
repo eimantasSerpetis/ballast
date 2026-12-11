@@ -38,6 +38,11 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `Cleanup/TrashQuotaEvaluator.cs` — `TrashVolume.RootOf` + recycle-bin quota pre-check flagging oversized items permanent
 - `Cleanup/CleanupExecutor.cs` — safe-delete chain: protected re-check → OS delete → log; gated permanent path; best-effort undo
 - `Cleanup/ActionLog.cs` — JSONL action log (`%LOCALAPPDATA%\Ballast\actions.jsonl`), corrupt-line tolerant
+- `Visualization/SquarifiedLayout.cs` — pure squarified treemap layout math (proportional areas, no overlaps)
+- `Visualization/TreemapRect.cs` — UI-free rectangle type for treemap pixel space
+- `Visualization/TreemapBuilder.cs` — builds the drawable tile list (collapse sub-8×8 px tiles into per-parent "other", recursion into large folder tiles)
+- `Visualization/TreemapTile.cs` — one drawable tile (real node or "other" aggregate)
+- `Visualization/ExtensionCategory.cs` — file-type categories (docs/media/code/archives/executables/other) + classifier
 
 ### Ballast.Platform
 - `RealFileSystem.cs` — System.IO implementation of `IFileSystem`
@@ -60,13 +65,16 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `ViewModels/SuggestionsTabViewModel.cs` — suggestions tab (groups, Add-to-queue hand-off)
 - `ViewModels/QueueTabViewModel.cs` — queue tab: entries, ReviewViewModel (dry-run review + permanent gate), deletion/undo flow, open-log
 - `ViewModels/CleanupPhase.cs` — queue flow state enum (Ready/Review/Deleting/Done)
+- `ViewModels/TreemapTabViewModel.cs` — treemap tab state (current folder, legend, breadcrumb; shares navigation with the Tree tab via the MainViewModel relay)
+- `Controls/TreemapControl.cs` — custom-rendered squarified treemap (DrawingContext, hover tooltip, click/Enter zoom, arrows/keyboard nav, right-click menu, visibility virtualization)
+- `Controls/TreemapPalette.cs` — single source of truth for treemap colors (tiles, legend, focus outline)
 - `Views/MainView.axaml`, `Views/TargetView.axaml`, `Views/ProgressView.axaml` — shell, target selection, progress views
-- `Views/TreeTabView.axaml`, `Views/LargestTabView.axaml`, `Views/SuggestionsTabView.axaml`, `Views/QueueTabView.axaml` — tab views
+- `Views/TreeTabView.axaml`, `Views/LargestTabView.axaml`, `Views/SuggestionsTabView.axaml`, `Views/QueueTabView.axaml`, `Views/TreemapTabView.axaml` — tab views
 
 ## Tests
 
-- `tests/Ballast.Core.Tests` → covers Ballast.Core; `FakeFileSystem.cs` is the in-memory FS helper; `CleanupQueueBuilderTests`/`TrashQuotaEvaluatorTests`/`ActionLogTests` (+ `CleanupExecutorTests` in `ActionLogTests.cs`) cover the cleanup chain
-- `tests/Ballast.App.Tests` → covers App view models; `TestSupport.cs` holds shared helpers (`FakePlatformServices` scriptable fake, `ImmediateDispatcher`); `QueueTabViewModelTests.cs` covers review/undo/log flow
+- `tests/Ballast.Core.Tests` → covers Ballast.Core; `FakeFileSystem.cs` is the in-memory FS helper; `CleanupQueueBuilderTests`/`TrashQuotaEvaluatorTests`/`ActionLogTests` (+ `CleanupExecutorTests` in `ActionLogTests.cs`) cover the cleanup chain; `SquarifiedLayoutTests`/`TreemapBuilderTests`/`ExtensionCategoryTests` cover the treemap layout; `TreemapPerfTests` is the 200k-node timing guard
+- `tests/Ballast.App.Tests` → covers App view models; `TestSupport.cs` holds shared helpers (`FakePlatformServices` scriptable fake, `ImmediateDispatcher`, `TreeFake`); `QueueTabViewModelTests.cs` covers review/undo/log flow; `TreemapTabViewModelTests.cs` covers treemap zoom/breadcrumb/IsEmpty
 - `tests/Ballast.IntegrationTests` → real-drive, read-only; skipped unless `BALLAST_TEST_REALPATH` is set; `TrashRoundTripTests.cs` (platform-level round trip, executor-level queue round trip with undo, and a nonexistent-path real-error test — all destructive-safe on self-created temp dirs) is a separate opt-in gated on `BALLAST_TEST_TRASH`
 
 ## Build/config files
@@ -101,6 +109,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 
 ## Current state
 
-- Done: slices 00–08, 13, 14. Slice 09 (treemap) is next.
+- Done: slices 00–08, 09, 13, 14. Slice 10 (packaging) is next.
+- Slice 09 delivered the treemap: pure squarified layout + tile builder in Core, custom-rendered `TreemapControl` in App, category legend/colors, tooltip, click/Enter zoom, arrow-key navigation, right-click menu, and a 200k-node perf guard test. Navigation is shared with the Tree tab via a MainViewModel relay (decision #43) — the treemap has no breadcrumb of its own; the header breadcrumb (Tree-driven) repoints it.
 - Slice 14 fixed the real-shell delete chain (three wrong COM GUIDs in `TrashInterop.cs`, decisions #41/#42) and the never-exercised restore layer (`RecycleBinFile` `$`-prefix, v2 null-terminator, directory entries); the gated trash round trip now runs in CI (`BALLAST_TEST_TRASH=1`).
 - Slice 08 delivered the full safe-cleanup chain: queue → review (quota-aware permanent section) → trash/permanent delete with per-item results → action log → best-effort undo. Real-OS delete + undo verified by the CI-round-trip tests; owner App-flow verification for slice 14 is noted in its Done notes.

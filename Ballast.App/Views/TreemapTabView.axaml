@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="860" d:DesignHeight="460"
+             x:Class="Ballast.App.Views.TreemapTabView"
+             x:DataType="vm:TreemapTabViewModel"
+             xmlns:vm="using:Ballast.App.ViewModels"
+             xmlns:controls="using:Ballast.App.Controls">
+  <!-- Slice 09: category legend + custom-rendered squarified treemap.
+       Breadcrumb and zoom navigation are shared with the Tree tab (MainViewModel relay). -->
+  <Grid RowDefinitions="Auto,*" Margin="12,8,12,8">
+    <ItemsControl Grid.Row="0" ItemsSource="{Binding Legend}" VerticalAlignment="Top">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" Spacing="12" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:TreemapLegendItemViewModel">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <Rectangle Width="12" Height="12" Fill="{Binding Swatch}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Label}" FontSize="11" VerticalAlignment="Center" Opacity="0.85" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <Panel Grid.Row="1" Margin="0,6,0,0">
+      <controls:TreemapControl />
+      <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Opacity="0.6" IsVisible="{Binding IsEmpty}" />
+    </Panel>
+  </Grid>
+</UserControl>
