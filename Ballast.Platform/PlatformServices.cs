@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.Versioning;
 using Ballast.Core.Platform;
 
 namespace Ballast.Platform;
@@ -7,7 +8,9 @@ namespace Ballast.Platform;
 /// Real-OS <see cref="IPlatformServices"/>. Drive enumeration includes fixed and removable
 /// drives with ready media (decision 5: external drives in MVP, network drives out);
 /// unreadable/offline entries are skipped, never thrown. Also serves the protected-path
-/// denylist (PROJECT_BRIEF §6).
+/// denylist (PROJECT_BRIEF §6) and the Windows trash layer (slice 08): every trash call
+/// runs on a dedicated STA thread, is never silent about permanent deletion, and reports
+/// per-item results.
 /// </summary>
 public sealed class PlatformServices : IPlatformServices, IProtectedPathSource
 {
@@ -51,6 +54,126 @@ public sealed class PlatformServices : IPlatformServices, IProtectedPathSource
         }
 
         return drives;
+    }
+
+    public bool SupportsTrash => OperatingSystem.IsWindows();
+
+    public TrashQuota? GetTrashQuota(string volumeRoot)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        return GetTrashQuotaWindows(volumeRoot);
+    }
+
+    public IReadOnlyList<TrashMoveResultItem> MoveToTrash(IReadOnlyList<string> paths)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return [.. paths.Select(p => TrashMoveResultItem.Fail(p, "This platform has no trash layer."))];
+        }
+
+        return MoveToTrashWindows(paths);
+    }
+
+    public RestoreResult RestoreFromTrash(string trashDestination)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return new RestoreResult(trashDestination, null, "This platform has no trash layer.");
+        }
+
+        return RestoreFromTrashWindows(trashDestination);
+    }
+
+    public PermanentDeleteResult PermanentDelete(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return new PermanentDeleteResult(path, false, "This platform has no delete layer.");
+        }
+
+        return PermanentDeleteWindows(path);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static TrashQuota? GetTrashQuotaWindows(string volumeRoot)
+    {
+        try
+        {
+            var root = volumeRoot.TrimEnd('\\', '/') + '\\';
+            return TrashInterop.GetTrashQuota(root) is { } quota
+                ? new TrashQuota(root, quota.CapacityBytes, quota.UsedBytes)
+                : null;
+        }
+        catch
+        {
+            return null; // Quota unknown → callers keep the volume in the normal trash section.
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static IReadOnlyList<TrashMoveResultItem> MoveToTrashWindows(IReadOnlyList<string> paths)
+    {
+        IReadOnlyList<TrashInterop.BatchItemResult> results = [];
+        StaRunner.Run(() => results = TrashInterop.MoveToTrash(paths));
+        return [.. results.Select(r => new TrashMoveResultItem(r.SourcePath, r.Moved, r.Destination, r.Error))];
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static RestoreResult RestoreFromTrashWindows(string trashDestination)
+    {
+        string? restoredPath = null;
+        string? error = null;
+        try
+        {
+            StaRunner.Run(() =>
+            {
+                (restoredPath, error) = RestoreOnWindows(trashDestination);
+            });
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+
+        return new RestoreResult(trashDestination, restoredPath, error);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static (string?, string?) RestoreOnWindows(string trashDestination) =>
+        RecycleBinFile.Restore(
+            trashDestination,
+            isProtected: path => ProtectedPathCheck.IsProtected(path, ProtectedPaths.GetForCurrentOs()),
+            pathExists: path => File.Exists(path) || Directory.Exists(path),
+            deleteMetadata: metadataPath =>
+            {
+                try
+                {
+                    File.Delete(metadataPath);
+                }
+                catch
+                {
+                    // A leftover $I file is harmless; the shell cleans it up on its own schedule.
+                }
+            });
+
+    [SupportedOSPlatform("windows")]
+    private static PermanentDeleteResult PermanentDeleteWindows(string path)
+    {
+        try
+        {
+            string? error = null;
+            bool deleted = true;
+            StaRunner.Run(() => (deleted, error) = TrashInterop.PermanentDelete(path));
+            return new PermanentDeleteResult(path, deleted, error ?? (deleted ? null : "Deletion failed."));
+        }
+        catch (Exception ex)
+        {
+            return new PermanentDeleteResult(path, false, ex.Message);
+        }
     }
 
     private static string SafeLabel(DriveInfo drive)

@@ -1,0 +1,151 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="560"
+             x:Class="Ballast.App.Views.QueueTabView"
+             x:DataType="vm:QueueTabViewModel"
+             xmlns:vm="using:Ballast.App.ViewModels">
+  <Grid RowDefinitions="*,Auto">
+
+    <!-- Ready: collected entries + totals -->
+    <ScrollViewer Grid.Row="0" IsVisible="{Binding IsReady}">
+      <StackPanel Margin="12,8">
+        <TextBlock Text="Cleanup queue" FontWeight="SemiBold" Margin="0,0,0,6" />
+        <ItemsControl ItemsSource="{Binding Entries}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:QueueEntryViewModel">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8" Margin="0,1">
+                <CheckBox IsChecked="{Binding IsChecked}" IsVisible="{Binding ShowCheckbox}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding PathText}" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" ToolTip.Tip="{Binding PathText}" />
+                <TextBlock Grid.Column="2" Text="{Binding DetailText}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding RuleText}" FontSize="11" Opacity="0.6" VerticalAlignment="Center"
+                           MaxWidth="220" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="4" Text="{Binding SizeText}" VerticalAlignment="Center"
+                           ToolTip.Tip="{Binding SizeToolTip}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding EmptyText}" HorizontalAlignment="Center" Margin="0,20"
+                   Opacity="0.6" IsVisible="{Binding !HasEntries}" TextWrapping="Wrap" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Review: dry-run breakdown + separate permanent section -->
+    <ScrollViewer Grid.Row="0" IsVisible="{Binding IsReview}">
+      <StackPanel Margin="12,8">
+        <TextBlock Text="Final review — nothing is deleted until you confirm below." TextWrapping="Wrap" Margin="0,0,0,6" />
+        <TextBlock Text="{Binding Review.TotalsText}" FontWeight="SemiBold" Margin="0,0,0,10" TextWrapping="Wrap" />
+
+        <!-- Normal trash section -->
+        <Border Padding="10,8" CornerRadius="4" BorderThickness="1"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Move to Recycle Bin (restorable)" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding Review.TrashTotalsText}" Opacity="0.85" VerticalAlignment="Center" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Review.TrashItems}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:QueueEntryViewModel">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,1">
+                    <TextBlock Text="{Binding PathText}" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" ToolTip.Tip="{Binding PathText}" />
+                    <TextBlock Grid.Column="1" Text="{Binding RuleText}" FontSize="11" Opacity="0.6"
+                               VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding SizeText}" VerticalAlignment="Center"
+                               ToolTip.Tip="{Binding SizeToolTip}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- Permanent section: distinct, separate confirm -->
+        <Border Padding="10,8" CornerRadius="4" BorderThickness="1" BorderBrush="#C62828" Margin="0,10,0,0"
+                IsVisible="{Binding Review.HasPermanentItems}">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Will be PERMANENTLY deleted" FontWeight="SemiBold" Foreground="#C62828" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding Review.PermanentTotalsText}" Opacity="0.85" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="{Binding Review.PermanentWarningText}" Foreground="#C62828" FontSize="12" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Review.PermanentItems}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:QueueEntryViewModel">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,1">
+                    <TextBlock Text="{Binding PathText}" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" ToolTip.Tip="{Binding PathText}" />
+                    <TextBlock Grid.Column="1" Text="{Binding SizeText}" VerticalAlignment="Center"
+                               ToolTip.Tip="{Binding SizeToolTip}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <CheckBox IsChecked="{Binding Review.IsPermanentConfirmed}" Content="I understand: permanently deleted, cannot be undone" />
+            <Button Content="Permanently delete (irreversible)" Command="{Binding Review.DeletePermanentlyCommand}"
+                    HorizontalAlignment="Left" Background="#C62828" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Deleting / Done: per-item results -->
+    <ScrollViewer Grid.Row="0" IsVisible="{Binding ShowResultsPanel}">
+      <StackPanel Margin="12,8">
+        <TextBlock Text="{Binding DoneText}" FontWeight="SemiBold" IsVisible="{Binding IsDone}" Margin="0,0,0,6" />
+        <TextBlock Text="{Binding DeletingText}" FontWeight="SemiBold" IsVisible="{Binding IsDeleting}" Margin="0,0,0,6" />
+        <ItemsControl ItemsSource="{Binding Results}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CleanupResultRowViewModel">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,1">
+                <TextBlock Text="{Binding PathText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           ToolTip.Tip="{Binding PathText}" />
+                <TextBlock Grid.Column="1" Text="{Binding SizeText}" Opacity="0.7" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding StatusText}" VerticalAlignment="Center"
+                           Foreground="OrangeRed" IsVisible="{Binding IsFailure}"
+                           ToolTip.Tip="{Binding ErrorText}" />
+                <TextBlock Grid.Column="2" Text="{Binding StatusText}" VerticalAlignment="Center"
+                           IsVisible="{Binding !IsFailure}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Bottom action bar -->
+    <Border Grid.Row="1" BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+            BorderThickness="0,1,0,0" Padding="12,8">
+      <Grid>
+        <!-- Ready actions -->
+        <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsReady}">
+          <Button Content="Review &amp; delete…" Command="{Binding ReviewCommand}" VerticalAlignment="Center" />
+          <Button Content="Remove selected" Command="{Binding RemoveSelectedCommand}" VerticalAlignment="Center" />
+          <Button Content="Clear queue" Command="{Binding ClearCommand}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding TotalsText}" VerticalAlignment="Center" Opacity="0.85" />
+        </StackPanel>
+
+        <!-- Review actions -->
+        <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsReview}">
+          <Button Content="Delete to Recycle Bin" Command="{Binding Review.DeleteToTrashCommand}" VerticalAlignment="Center" />
+          <Button Content="Cancel" Command="{Binding Review.CancelCommand}" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Deleting actions -->
+        <TextBlock Text="Working…" VerticalAlignment="Center" IsVisible="{Binding IsDeleting}" />
+
+        <!-- Done actions -->
+        <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsDone}">
+          <Button Content="Undo last action" Command="{Binding UndoCommand}" VerticalAlignment="Center"
+                  ToolTip.Tip="Best-effort per-entry restore from the Recycle Bin" />
+          <Button Content="Open action log" Command="{Binding OpenLogCommand}" VerticalAlignment="Center" />
+          <Button Content="Back to queue" Command="{Binding BackToQueueCommand}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

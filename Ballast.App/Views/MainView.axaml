@@ -17,6 +17,9 @@
     <DataTemplate DataType="vm:SuggestionsTabViewModel">
       <views:SuggestionsTabView />
     </DataTemplate>
+    <DataTemplate DataType="vm:QueueTabViewModel">
+      <views:QueueTabView />
+    </DataTemplate>
   </UserControl.DataTemplates>
   <Grid RowDefinitions="Auto,Auto,*" Margin="0">
     <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="16,12" ColumnSpacing="12">
@@ -108,7 +111,7 @@
           <ContentControl Content="{Binding Suggestions}" />
         </TabItem>
         <TabItem Header="Queue">
-          <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />
+          <ContentControl Content="{Binding Queue}" />
         </TabItem>
       </TabControl>
     </Grid>

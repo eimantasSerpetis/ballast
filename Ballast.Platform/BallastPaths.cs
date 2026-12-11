@@ -1,0 +1,21 @@
+namespace Ballast.Platform;
+
+/// <summary>
+/// App data locations (decision 13): the action log and settings live in
+/// %LOCALAPPDATA%\Ballast, which is always writable even when the exe is not.
+/// </summary>
+public static class BallastPaths
+{
+    public static string Root
+    {
+        get
+        {
+            var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return Path.Combine(baseDir, "Ballast");
+        }
+    }
+
+    public static string ActionLogPath => Path.Combine(Root, "actions.jsonl");
+
+    public static string SettingsPath => Path.Combine(Root, "settings.json");
+}

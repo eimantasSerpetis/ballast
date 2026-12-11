@@ -18,12 +18,56 @@ public sealed record DriveModel(
     public long UsedBytes => Math.Max(0, TotalBytes - FreeBytes);
 }
 
+/// <summary>Trash capacity of one volume, as observed by the OS (slice 08).</summary>
+/// <param name="VolumeRoot">Volume root with trailing separator, e.g. "C:\".</param>
+/// <param name="CapacityBytes">Maximum bytes the trash may hold on this volume.</param>
+/// <param name="UsedBytes">Bytes currently held by the trash on this volume.</param>
+public sealed record TrashQuota(string VolumeRoot, long CapacityBytes, long UsedBytes);
+
+/// <summary>Per-item result of <see cref="IPlatformServices.MoveToTrash"/>.</summary>
+public sealed record TrashMoveResultItem(string SourcePath, bool Moved, string? TrashDestination, string? Error)
+{
+    public static TrashMoveResultItem Ok(string sourcePath, string? destination) =>
+        new(sourcePath, true, destination, null);
+
+    public static TrashMoveResultItem Fail(string sourcePath, string error) =>
+        new(sourcePath, false, null, error);
+}
+
+/// <summary>Result of restoring one trashed item by its trash destination path.</summary>
+public sealed record RestoreResult(string TrashDestination, string? RestoredPath, string? Error)
+{
+    public bool Success => Error is null;
+}
+
+/// <summary>Result of a permanent (non-restorable) deletion of one path.</summary>
+public sealed record PermanentDeleteResult(string Path, bool Deleted, string? Error);
+
 /// <summary>
 /// OS-facing services that are not filesystem enumeration (that is <see cref="Ballast.Core.FileSystem.IFileSystem"/>).
-/// Implemented in Ballast.Platform; fakes live in test projects.
+/// Implemented in Ballast.Platform; fakes live in test projects. Trash operations (slice 08) are
+/// the OS delete layer: every implementation must report per-item results and never throw.
 /// </summary>
 public interface IPlatformServices
 {
     /// <summary>Lists the drives the user can pick as a scan target. Never throws.</summary>
     IReadOnlyList<DriveModel> GetDrives();
+
+    /// <summary>True when the OS provides a trash layer the delete chain can rely on.</summary>
+    bool SupportsTrash { get; }
+
+    /// <summary>Trash capacity for <paramref name="volumeRoot"/> (e.g. "C:\"), or null when unknown.</summary>
+    TrashQuota? GetTrashQuota(string volumeRoot);
+
+    /// <summary>
+    /// Moves each path to the OS trash. Oversized items are never silently destroyed:
+    /// the OS either recycles them or reports failure, which is surfaced per item.
+    /// </summary>
+    IReadOnlyList<TrashMoveResultItem> MoveToTrash(IReadOnlyList<string> paths);
+
+    /// <summary>Restores one item from the trash by the destination recorded at move time. Best effort, never throws.</summary>
+    RestoreResult RestoreFromTrash(string trashDestination);
+
+    /// <summary>Permanently deletes one path (explicit-confirm gate is the caller's responsibility).</summary>
+    PermanentDeleteResult PermanentDelete(string path);
 }

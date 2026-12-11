@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Globalization;
+using Ballast.Core.Cleanup;
 using Ballast.Core.Filters;
 using Ballast.Core.FileSystem;
 using Ballast.Core.Formatting;
@@ -30,6 +31,7 @@ internal static class Program
             Console.WriteLine("       ballast bench <path> [--workers N]");
             Console.WriteLine("       ballast report <report.json> [--top N] [--filter size>=100MB --filter ext=mp4 --filter age>=30d]");
             Console.WriteLine("       ballast suggest <path> [--workers N]");
+            Console.WriteLine("       ballast clean <report.json> --dry-run");
             return 0;
         }
 
@@ -39,6 +41,7 @@ internal static class Program
             "bench" => RunBench(args[1..]),
             "report" => RunReport(args[1..]),
             "suggest" => RunSuggest(args[1..]),
+            "clean" => RunClean(args[1..]),
             _ => UnknownCommand(args[0]),
         };
     }
@@ -50,6 +53,7 @@ internal static class Program
         Console.WriteLine("       ballast bench <path> [--workers N]");
         Console.WriteLine("       ballast report <report.json> [--top N] [--filter size>=100MB --filter ext=mp4 --filter age>=30d]");
         Console.WriteLine("       ballast suggest <path> [--workers N]");
+        Console.WriteLine("       ballast clean <report.json> --dry-run");
         return 2;
     }
 
@@ -314,6 +318,134 @@ internal static class Program
     {
         Console.WriteLine(message);
         Console.WriteLine("Usage: ballast suggest <path> [--workers N]");
+        return 2;
+    }
+
+    /// <summary>Dry-run preview of the cleanup queue over a saved report (slice 08). No deletion.</summary>
+    private static int RunClean(string[] args)
+    {
+        string? reportPath = null;
+        var dryRun = false;
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--dry-run":
+                    dryRun = true;
+                    break;
+                default:
+                    if (args[i].StartsWith('-'))
+                    {
+                        return BadCleanUsage($"Unknown option '{args[i]}'.");
+                    }
+
+                    if (reportPath is not null)
+                    {
+                        return BadCleanUsage("Multiple report paths given.");
+                    }
+
+                    reportPath = args[i];
+                    break;
+            }
+        }
+
+        if (reportPath is null)
+        {
+            return BadCleanUsage("Missing <report.json> path.");
+        }
+
+        if (!dryRun)
+        {
+            Console.WriteLine("Real deletion from the CLI is not supported in this version — use --dry-run for a preview.");
+            return 2;
+        }
+
+        ScanReport report;
+        try
+        {
+            using var stream = new FileStream(reportPath, FileMode.Open, FileAccess.Read);
+            report = ScanReport.Load(stream);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to read report {reportPath}: {ex.Message}");
+            return 1;
+        }
+
+        IReadOnlyList<CleanupRule> rules;
+        try
+        {
+            rules = RuleSetLoader.LoadEmbedded();
+        }
+        catch (RuleSetException ex)
+        {
+            Console.WriteLine($"Rule set error: {ex.Message}");
+            return 3;
+        }
+
+        var root = report.ToTree();
+        var suggestions = RuleEngine.Evaluate(root, rules, DateTimeOffset.UtcNow, PlatformServices.Instance.GetProtectedPaths());
+
+        // Deduplicated queue over ALL suggestion items (the CLI dry-run reviews everything).
+        var suggestionsByItem = new List<(CleanupRule Rule, SuggestionItem Item)>();
+        foreach (var suggestion in suggestions)
+        {
+            foreach (var item in suggestion.Items)
+            {
+                suggestionsByItem.Add((suggestion.Rule, item));
+            }
+        }
+
+        var entries = suggestionsByItem.Select(pair => new CleanupEntry(
+                FullPath: pair.Item.FullPath,
+                IsDirectory: pair.Item.IsDirectory,
+                Bytes: pair.Item.Bytes,
+                RuleId: pair.Rule.Id,
+                RuleDescription: pair.Rule.Description,
+                Risk: pair.Rule.Risk,
+                ModifiedUtc: pair.Item.Evidence.Count > 0
+                    ? pair.Item.Evidence.Max(e => e.ModifiedUtc)
+                    : DateTimeOffset.MinValue))
+            .ToList();
+
+        var queue = CleanupQueueBuilder.Build(entries);
+        var totals = CleanupTotals.Compute(queue);
+
+        Console.WriteLine($"Cleanup queue preview for {report.RootPath} (dry-run — nothing is deleted):");
+        Console.WriteLine();
+        Console.WriteLine($"  {totals.TotalCount.ToString("N0", CultureInfo.InvariantCulture)} item(s), {FormatSize(totals.TotalBytes)}");
+        Console.WriteLine($"  breakdown: {totals.BreakdownText}");
+        Console.WriteLine();
+        foreach (var group in queue.GroupBy(e => (e.RuleId, e.RuleDescription)).OrderBy(g => g.Key.RuleId, StringComparer.Ordinal))
+        {
+            var groupBytes = group.Sum(e => e.Bytes);
+            Console.WriteLine(
+                $"  [{group.Key.RuleId}] {group.Key.RuleDescription} — {group.Count().ToString("N0", CultureInfo.InvariantCulture)} item(s), {FormatSize(groupBytes)}");
+        }
+
+        // Quota pre-check preview (decision-style section split): oversized items would be
+        // permanently deleted and require their own explicit confirm in the app.
+        var oversized = TrashQuotaEvaluator.Evaluate(queue, volumeRoot => PlatformServices.Instance.GetTrashQuota(volumeRoot))
+            .Where(v => v.Permanent)
+            .ToList();
+        if (oversized.Count > 0)
+        {
+            Console.WriteLine();
+            Console.WriteLine(
+                $"  Permanent-deletion section: {oversized.Count.ToString("N0", CultureInfo.InvariantCulture)} item(s) do not fit in the recycle bin " +
+                $"({FormatSize(oversized.Sum(v => v.Entry.Bytes))}) — flagged \"will be PERMANENTLY deleted\" and requiring a separate confirm.");
+        }
+
+        Console.WriteLine();
+        Console.WriteLine("This command only previews. Real deletion happens in the app after review + confirm.");
+        return 0;
+    }
+
+    private static int BadCleanUsage(string message)
+    {
+        Console.WriteLine(message);
+        Console.WriteLine("Usage: ballast clean <report.json> --dry-run");
         return 2;
     }
 

@@ -16,7 +16,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 ## Key interfaces & contracts
 
 - `IFileSystem` — declared `Ballast.Core/FileSystem/IFileSystem.cs`; test fake: `tests/Ballast.Core.Tests/FakeFileSystem.cs`; real impl: `Ballast.Platform/RealFileSystem.cs`
-- `IPlatformServices` — declared `Ballast.Core/Platform/IPlatformServices.cs`; impl: `Ballast.Platform/PlatformServices.cs`
+- `IPlatformServices` — declared `Ballast.Core/Platform/IPlatformServices.cs`; impl: `Ballast.Platform/PlatformServices.cs`; includes the trash contract (`SupportsTrash`, `GetTrashQuota`, `MoveToTrash`, `RestoreFromTrash`, `PermanentDelete`)
 - `IProtectedPathSource` — declared `Ballast.Core/Platform/ProtectedPathCheck.cs`; impl: `Ballast.Platform/PlatformServices.cs`
 - `IUiDispatcher` — declared `Ballast.App/ViewModels/ShellViewModel.cs`; impl: `Ballast.App/AvaloniaUiDispatcher.cs`
 
@@ -34,14 +34,21 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `Rules/CleanupRule.cs`, `Rules/Suggestion.cs` — rule + suggestion models
 - `Formatting/DisplayFormat.cs` — shared size/elapsed/ETA formatting
 - `Settings/AppSettings.cs` — settings model + JSON store
+- `Cleanup/CleanupQueue.cs` — `CleanupEntry`/`CleanupTotals` queue model + `CleanupQueueBuilder` (dedupe overlapping rules)
+- `Cleanup/TrashQuotaEvaluator.cs` — `TrashVolume.RootOf` + recycle-bin quota pre-check flagging oversized items permanent
+- `Cleanup/CleanupExecutor.cs` — safe-delete chain: protected re-check → OS delete → log; gated permanent path; best-effort undo
+- `Cleanup/ActionLog.cs` — JSONL action log (`%LOCALAPPDATA%\Ballast\actions.jsonl`), corrupt-line tolerant
 
 ### Ballast.Platform
 - `RealFileSystem.cs` — System.IO implementation of `IFileSystem`
-- `PlatformServices.cs` — drive enumeration + protected-path source
+- `PlatformServices.cs` — drive enumeration + protected-path source + trash-layer entry points (STA runner)
 - `ProtectedPaths.cs` — Windows protected-path list
+- `TrashInterop.cs` — `IFileOperation` COM interop: MoveToTrash (bin destination per item), PermanentDelete, `SHQueryRecycleBinW` + BitBucket registry quota
+- `RecycleBinFile.cs` — `$I`/`$R` metadata reader + strict restore of one bin item
+- `BallastPaths.cs` — app-data paths (`%LOCALAPPDATA%\Ballast`, action log)
 
 ### Ballast.Cli
-- `Program.cs` — CLI entry point (scan, largest, suggest commands)
+- `Program.cs` — CLI entry point (scan, report, largest/filters, suggest, clean --dry-run)
 - `ScanProgressDisplay.cs` — progress rendering to console
 
 ### Ballast.App
@@ -50,15 +57,17 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `ViewModels/MainViewModel.cs`, `ViewModels/ProgressViewModel.cs` — scan orchestration + progress display
 - `ViewModels/TreeTabViewModel.cs` — tree tab (flat virtualized list, drill-down)
 - `ViewModels/LargestTabViewModel.cs` — largest files tab + filter parsing
-- `ViewModels/SuggestionsTabViewModel.cs` — suggestions tab
+- `ViewModels/SuggestionsTabViewModel.cs` — suggestions tab (groups, Add-to-queue hand-off)
+- `ViewModels/QueueTabViewModel.cs` — queue tab: entries, ReviewViewModel (dry-run review + permanent gate), deletion/undo flow, open-log
+- `ViewModels/CleanupPhase.cs` — queue flow state enum (Ready/Review/Deleting/Done)
 - `Views/MainView.axaml`, `Views/TargetView.axaml`, `Views/ProgressView.axaml` — shell, target selection, progress views
-- `Views/TreeTabView.axaml`, `Views/LargestTabView.axaml`, `Views/SuggestionsTabView.axaml` — tab views
+- `Views/TreeTabView.axaml`, `Views/LargestTabView.axaml`, `Views/SuggestionsTabView.axaml`, `Views/QueueTabView.axaml` — tab views
 
 ## Tests
 
-- `tests/Ballast.Core.Tests` → covers Ballast.Core; `FakeFileSystem.cs` is the in-memory FS helper
-- `tests/Ballast.App.Tests` → covers App view models; `TestSupport.cs` holds shared helpers
-- `tests/Ballast.IntegrationTests` → real-drive, read-only; skipped unless `BALLAST_TEST_REALPATH` is set
+- `tests/Ballast.Core.Tests` → covers Ballast.Core; `FakeFileSystem.cs` is the in-memory FS helper; `CleanupQueueBuilderTests`/`TrashQuotaEvaluatorTests`/`ActionLogTests` (+ `CleanupExecutorTests` in `ActionLogTests.cs`) cover the cleanup chain
+- `tests/Ballast.App.Tests` → covers App view models; `TestSupport.cs` holds shared helpers (`FakePlatformServices` scriptable fake, `ImmediateDispatcher`); `QueueTabViewModelTests.cs` covers review/undo/log flow
+- `tests/Ballast.IntegrationTests` → real-drive, read-only; skipped unless `BALLAST_TEST_REALPATH` is set; `TrashRoundTripTests.cs` (trash → restore round trip on a self-created temp dir) is a separate opt-in gated on `BALLAST_TEST_TRASH`
 
 ## Build/config files
 
@@ -91,4 +100,5 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 
 ## Current state
 
-- Done: slices 00–07, 13. Next: slice 08 (queue + safe delete).
+- Done: slices 00–08, 13. Next: slice 09 (treemap).
+- Slice 08 delivered the full safe-cleanup chain: queue → review (quota-aware permanent section) → trash/permanent delete with per-item results → action log → best-effort undo. The owner's first real deletion test (App flow) is still pending.

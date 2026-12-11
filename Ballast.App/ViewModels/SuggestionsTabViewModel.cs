@@ -115,15 +115,20 @@ public sealed class SuggestionGroupViewModel : ViewModelBase
     internal event Action? CheckedChanged;
 }
 
+/// <summary>One checked suggestion item plus the rule that produced it, for the queue hand-off.</summary>
+public sealed record QueueAddition(SuggestionItem Item, CleanupRule Rule);
+
 /// <summary>
 /// Suggestions tab: rule-based cleanup suggestions grouped by rule, every checkbox
 /// unchecked by default (decision 12), "Select all safe" checks only safe groups,
-/// selected-totals bar, and a disabled "Add to queue" stub (queue arrives in slice 08).
+/// selected-totals bar, and "Add selected to queue" handing checked items to the
+/// queue tab (slice 08).
 /// </summary>
 public sealed class SuggestionsTabViewModel : ViewModelBase
 {
     private string _selectedTotalsText = "selected: 0 items, 0 B";
     private string _errorText = "";
+    private bool _canAddToQueue;
 
     public SuggestionsTabViewModel(
         SizeNode root,
@@ -133,7 +138,7 @@ public sealed class SuggestionsTabViewModel : ViewModelBase
         IReadOnlyList<Suggestion>? suggestions = null)
     {
         SelectAllSafeCommand = new RelayCommand(SelectAllSafe);
-        AddToQueueCommand = new RelayCommand(() => { }, () => false); // slice 08 stub
+        AddToQueueCommand = new RelayCommand(AddToQueue, () => _canAddToQueue);
 
         IReadOnlyList<Suggestion> computed;
         if (suggestions is not null)
@@ -183,11 +188,35 @@ public sealed class SuggestionsTabViewModel : ViewModelBase
 
     public RelayCommand SelectAllSafeCommand { get; }
 
-    /// <summary>Disabled stub — the cleanup queue arrives in slice 08.</summary>
+    /// <summary>Enabled while any item is checked; hands checked items to the queue tab.</summary>
     public RelayCommand AddToQueueCommand { get; }
 
-    /// <summary>Always false in this slice; the button stays disabled.</summary>
-    public bool CanAddToQueue => false;
+    /// <summary>True while any item is checked.</summary>
+    public bool CanAddToQueue => _canAddToQueue;
+
+    /// <summary>Raised once per click with every checked item and its rule.</summary>
+    public event Action<IReadOnlyList<QueueAddition>>? AddToQueueRequested;
+
+    private void AddToQueue()
+    {
+        var additions = new List<QueueAddition>();
+        foreach (var group in Groups)
+        {
+            foreach (var item in group.Items)
+            {
+                if (item.IsChecked)
+                {
+                    additions.Add(new QueueAddition(item.Item, group.Rule));
+                    item.IsChecked = false; // consumed — nothing stays pre-selected in the queue
+                }
+            }
+        }
+
+        if (additions.Count > 0)
+        {
+            AddToQueueRequested?.Invoke(additions);
+        }
+    }
 
     public string SelectedTotalsText
     {
@@ -226,5 +255,9 @@ public sealed class SuggestionsTabViewModel : ViewModelBase
         SelectedTotalsText =
             $"selected: {count.ToString("N0", CultureInfo.InvariantCulture)} items, "
             + DisplayFormat.FormatSize(bytes);
+        if (SetProperty(ref _canAddToQueue, count > 0, nameof(CanAddToQueue)))
+        {
+            AddToQueueCommand.RaiseCanExecuteChanged();
+        }
     }
 }

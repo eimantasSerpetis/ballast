@@ -100,14 +100,29 @@ public class SuggestionsTabViewModelTests
     }
 
     [Fact]
-    public void AddToQueue_IsADisabledStub()
+    public void AddToQueue_RequiresSelection_FiresOnceWithCheckedItems_AndUnchecks()
     {
         var vm = new SuggestionsTabViewModel(
             TreeFake.Scan(new TreeFake.FileSystem().AddDirectory(@"C:\r"), @"C:\r").Root,
-            suggestions: [Suggestion("a", SuggestionRisk.Safe, 1)]);
+            suggestions: [Suggestion("a", SuggestionRisk.Safe, 1), Suggestion("b", SuggestionRisk.Review, 2)]);
 
         Assert.False(vm.CanAddToQueue);
-        Assert.False(vm.AddToQueueCommand.CanExecute(null)); // slice 08 enables this
+        Assert.False(vm.AddToQueueCommand.CanExecute(null)); // nothing selected yet
+
+        vm.Groups[0].Items[0].IsChecked = true;
+        Assert.True(vm.CanAddToQueue);
+        Assert.True(vm.AddToQueueCommand.CanExecute(null));
+
+        var fired = new List<System.Collections.Generic.IReadOnlyList<QueueAddition>>();
+        vm.AddToQueueRequested += fired.Add;
+        vm.AddToQueueCommand.Execute(null);
+
+        var additions = Assert.Single(fired); // one event per click
+        var addition = Assert.Single(additions);
+        Assert.Equal("a", addition.Rule.Id);
+        Assert.Equal(@"C:\x\a\1", addition.Item.FullPath);
+        Assert.False(vm.Groups[0].Items[0].IsChecked); // consumed — nothing pre-selected in the queue
+        Assert.False(vm.CanAddToQueue);
     }
 
     [Fact]

@@ -46,6 +46,19 @@ public partial class App : Application
                     var folders = await mainWindow.StorageProvider.OpenFolderPickerAsync(
                         new FolderPickerOpenOptions { Title = "Choose a folder to scan", AllowMultiple = false });
                     return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+                },
+                openLog: path =>
+                {
+                    // Reveal the action log in the OS file manager; a failure is non-fatal.
+                    try
+                    {
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                            "explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+                    }
+                    catch
+                    {
+                        // No explorer (e.g. headless) — ignore.
+                    }
                 });
 
             mainWindow = new MainWindow(shell);

@@ -18,15 +18,18 @@ public sealed class ShellViewModel : ViewModelBase
 {
     private readonly Func<string, IProgress<ScanProgress>, CancellationToken, ScanResult> _scan;
     private readonly IUiDispatcher _dispatcher;
+    private readonly Action<string>? _openLog;
 
     public ShellViewModel(
         IPlatformServices platformServices,
         Func<string, IProgress<ScanProgress>, CancellationToken, ScanResult> scan,
         IUiDispatcher dispatcher,
-        Func<Task<string?>> browseFolder)
+        Func<Task<string?>> browseFolder,
+        Action<string>? openLog = null)
     {
         _scan = scan;
         _dispatcher = dispatcher;
+        _openLog = openLog;
 
         var drives = platformServices.GetDrives().Select(DriveRowViewModel.From).ToList();
         Target = new TargetViewModel(StartScan, browseFolder);
@@ -93,7 +96,8 @@ public sealed class ShellViewModel : ViewModelBase
                 TargetDrives,
                 treeRoot: result.Root,
                 skippedDetails: result.Errors,
-                reScan: () => StartScan(path));
+                reScan: () => StartScan(path),
+                openLog: _openLog);
         }
 
         RaisePropertyChanged(nameof(CurrentPage));

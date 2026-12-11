@@ -1,13 +1,62 @@
 using Ballast.App.ViewModels;
+using Ballast.Core.Cleanup;
 using Ballast.Core.FileSystem;
 using Ballast.Core.Platform;
 using Ballast.Core.Scanning;
 
 namespace Ballast.App.Tests;
 
-internal sealed class FakePlatformServices(params DriveModel[] drives) : IPlatformServices
+/// <summary>
+/// Scriptable platform-services fake for view-model tests: trash moves, restores,
+/// permanent deletes and quotas are recorded or delegated to injected handlers.
+/// </summary>
+internal sealed class FakePlatformServices(params DriveModel[] drives) : IPlatformServices, IProtectedPathSource
 {
+    public IReadOnlyList<string> Protected { get; set; } = [];
+
+    public Func<string, TrashQuota?>? QuotaForVolume { get; set; }
+
+    /// <summary>Overrides the trash move result per path; default moves to a fake bin path.</summary>
+    public Func<string, TrashMoveResultItem>? MoveHandler { get; set; }
+
+    public Func<string, RestoreResult>? RestoreHandler { get; set; }
+
+    public bool PermanentDeleteSucceeds { get; set; } = true;
+
+    public List<string> TrashedPaths { get; } = [];
+
+    public List<string> RestoreRequests { get; } = [];
+
+    public List<string> PermanentDeletes { get; } = [];
+
     public IReadOnlyList<DriveModel> GetDrives() => drives;
+
+    public bool SupportsTrash => true;
+
+    public TrashQuota? GetTrashQuota(string volumeRoot) => QuotaForVolume?.Invoke(volumeRoot);
+
+    public IReadOnlyList<TrashMoveResultItem> MoveToTrash(IReadOnlyList<string> paths) =>
+        [.. paths.Select(path =>
+        {
+            TrashedPaths.Add(path);
+            return MoveHandler?.Invoke(path) ?? TrashMoveResultItem.Ok(path, @"\\FAKE-BIN\" + path);
+        })];
+
+    public RestoreResult RestoreFromTrash(string trashDestination)
+    {
+        RestoreRequests.Add(trashDestination);
+        return RestoreHandler?.Invoke(trashDestination) ?? new RestoreResult(trashDestination, trashDestination.Replace("\\\\FAKE-BIN\\", "C:\\"), null);
+    }
+
+    public PermanentDeleteResult PermanentDelete(string path)
+    {
+        PermanentDeletes.Add(path);
+        return new PermanentDeleteResult(path, PermanentDeleteSucceeds, PermanentDeleteSucceeds ? null : "fake delete failure");
+    }
+
+    public IReadOnlyList<string> GetProtectedPaths() => Protected;
+
+    public bool IsProtected(string path) => ProtectedPathCheck.IsProtected(path, Protected);
 }
 
 internal sealed class ImmediateDispatcher : IUiDispatcher

@@ -1,14 +1,17 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Ballast.Core.Cleanup;
 using Ballast.Core.Formatting;
+using Ballast.Core.Platform;
 using Ballast.Core.Scanning;
+using Ballast.Platform;
 
 namespace Ballast.App.ViewModels;
 
 /// <summary>
 /// Screen 3: header with breadcrumb + re-scan, drive sidebar, skipped-items badge with
-/// expandable details, and the five tabs. Tab content lands in slices 05–09; the Tree
-/// tab exists from slice 05 on, the others stay placeholders.
+/// expandable details, and the five tabs. Tab content landed in slices 05–08 (Tree,
+/// Largest, Suggestions, Queue); the Treemap tab stays a placeholder until slice 09.
 /// </summary>
 public sealed class MainViewModel : ViewModelBase
 {
@@ -19,8 +22,18 @@ public sealed class MainViewModel : ViewModelBase
         IReadOnlyList<DriveRowViewModel> drives,
         SizeNode? treeRoot = null,
         IReadOnlyList<ScanError>? skippedDetails = null,
-        Action? reScan = null)
+        Action? reScan = null,
+        IPlatformServices? platformServices = null,
+        IProtectedPathSource? protectedPaths = null,
+        IUiDispatcher? dispatcher = null,
+        string? actionLogPath = null,
+        Action<string>? openLog = null)
     {
+        platformServices ??= PlatformServices.Instance;
+        protectedPaths ??= PlatformServices.Instance;
+        dispatcher ??= new AvaloniaUiDispatcher();
+        actionLogPath ??= BallastPaths.ActionLogPath;
+
         ScannedRoot = summary.RootPath;
         BreadcrumbText = summary.RootPath;
         SkippedText =
@@ -32,10 +45,29 @@ public sealed class MainViewModel : ViewModelBase
         Tree = treeRoot is null ? null : new TreeTabViewModel(treeRoot);
         Largest = treeRoot is null ? null : new LargestTabViewModel(treeRoot, LocateInTree);
         Suggestions = treeRoot is null ? null : new SuggestionsTabViewModel(treeRoot);
+        Queue = treeRoot is null
+            ? null
+            : new QueueTabViewModel(platformServices, protectedPaths, dispatcher, actionLogPath, openLog);
         if (Largest is not null)
         {
             // Tree-tab filter indicator tracks the Largest tab's applied chips.
             Largest.PropertyChanged += (_, _) => RefreshTreeFilterIndicator();
+        }
+
+        if (Suggestions is not null && Queue is not null)
+        {
+            Suggestions.AddToQueueRequested += additions =>
+            {
+                Queue.AddEntries(additions.Select(a => new CleanupEntry(
+                    FullPath: a.Item.FullPath,
+                    IsDirectory: a.Item.IsDirectory,
+                    Bytes: a.Item.Bytes,
+                    RuleId: a.Rule.Id,
+                    RuleDescription: a.Rule.Description,
+                    Risk: a.Rule.Risk,
+                    ModifiedUtc: a.Item.Evidence.Count > 0 ? a.Item.Evidence.Max(e => e.ModifiedUtc) : default)));
+                SelectedTabIndex = QueueTabIndex;
+            };
         }
 
         RefreshTreeFilterIndicator();
@@ -90,6 +122,14 @@ public sealed class MainViewModel : ViewModelBase
     public SuggestionsTabViewModel? Suggestions { get; }
 
     public bool HasSuggestions => Suggestions is not null;
+
+    /// <summary>Queue tab content (collected entries + cleanup flow); null without a tree.</summary>
+    public QueueTabViewModel? Queue { get; }
+
+    public bool HasQueue => Queue is not null;
+
+    /// <summary>Index of the Queue tab inside the TabControl.</summary>
+    public const int QueueTabIndex = 4;
 
     /// <summary>Read-only filter indicator for the Tree tab, e.g. "Filters applied: ext=mp4".</summary>
     public string TreeFilterIndicatorText { get; private set; } = "";
