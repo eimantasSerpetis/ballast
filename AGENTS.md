@@ -5,8 +5,12 @@ Instructions for AI coding agents working on Ballast (disk analyzer + cleanup su
 ## Read first
 1. `docs/PROJECT_BRIEF.md`: vision, principles, safety rules
 2. `docs/decisions.md`: settled decisions (do not relitigate)
-3. The slice file you were assigned in `docs/slices/`
-4. The **Done notes of the previous slice** (deviations, impacts on later slices)
+3. `docs/repo-map.md`: current repo structure, key files, tests, commands at a glance
+4. The slice file you were assigned in `docs/slices/`
+5. The **Done notes of the previous slice** (deviations, impacts on later slices)
+
+## Finding files
+- Locate files through `docs/repo-map.md` first — it lists the paths and what each entry is. Do not glob or walk the tree to orient yourself; that wastes context. Search the codebase only for content the map cannot tell you (e.g. finding all callers of an interface).
 
 ## Rules
 - Work **only** on the assigned slice. Do not add features outside its scope; note ideas in `docs/backlog.md` instead.
@@ -17,6 +21,7 @@ Instructions for AI coding agents working on Ballast (disk analyzer + cleanup su
 - Never run destructive operations against real user directories during development or tests; use temp directories or the fake filesystem.
 - Real-drive integration tests run **only** when `BALLAST_TEST_REALPATH` is set, and are strictly read-only.
 - Only fill a slice file's **Done notes**; never rewrite its scope mid-session. Park proposals in `docs/backlog.md` instead.
+- Keep `docs/repo-map.md` current: at the end of every slice, update its sections (structure, key files/interfaces, current state) if the slice changed them. It is a structure index — paths + one-line "what each entry is"; behavior and design explanations go to `docs/architecture.md`, never into the map.
 - NuGet package versions live in `Directory.Packages.props` (central management), not in individual `.csproj` files; new packages must be justified in `docs/decisions.md`.
 - Never commit secrets, API keys, or files from `%LOCALAPPDATA%\Ballast`.
 - Keep dependencies minimal; justify any new package in `docs/decisions.md`.
@@ -24,6 +29,7 @@ Instructions for AI coding agents working on Ballast (disk analyzer + cleanup su
 ## Definition of done (every slice)
 - Builds clean, tests pass
 - Acceptance criteria in the slice file are met
+- `docs/repo-map.md` updated if the slice changed repo structure or key files/interfaces
 - Slice's "How to run" section is accurate, and a runnable artifact exists
 - The slice file's "Done notes" section is filled in using the format below
 - At the end of every slice: commit everything with the message `Slice NN: <name>` and push to `origin/main` (never commit secrets or files from `%LOCALAPPDATA%\Ballast`)
