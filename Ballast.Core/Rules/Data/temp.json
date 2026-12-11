@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "temp-folders",
+      "category": "Temporary files",
+      "description": "Temp folders",
+      "risk": "safe",
+      "explanationTemplate": "Temp folders hold short-lived working data; Windows and apps re-create what they need. Suggested {count} item(s), {size}.",
+      "criteria": {
+        "target": "folders",
+        "pathGlobs": ["**/Temp"]
+      }
+    }
+  ]
+}

@@ -136,6 +136,22 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public void SuggestionsTab_IsBuiltWithTheTree_AndAbsentWithout()
+    {
+        var main = new MainViewModel(Summary(), [DriveRowViewModel.From(TestDrive)]);
+        Assert.False(main.HasSuggestions);
+        Assert.Null(main.Suggestions);
+
+        var fs = new TreeFake.FileSystem()
+            .AddDirectory(@"C:\root\Temp")
+            .AddFile(@"C:\root\Temp\a.tmp", 10);
+        var result = TreeFake.Scan(fs, @"C:\root");
+        var withTree = new MainViewModel(Summary(), [DriveRowViewModel.From(TestDrive)], treeRoot: result.Root);
+        Assert.True(withTree.HasSuggestions);
+        Assert.NotNull(withTree.Suggestions);
+    }
+
+    [Fact]
     public void ReScanCommand_RestartsTheScanOfTheSameRoot()
     {
         var scanCount = 0;

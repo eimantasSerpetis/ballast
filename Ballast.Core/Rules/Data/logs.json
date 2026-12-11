@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "old-logs",
+      "category": "Logs",
+      "description": "Old log files (older than 30 days)",
+      "risk": "review",
+      "explanationTemplate": "Log files untouched for over 30 days are usually stale diagnostics. Suggested {count} item(s), {size}. Skim before deleting.",
+      "criteria": {
+        "target": "files",
+        "nameGlobs": ["*.log"],
+        "minAgeDays": 30
+      }
+    }
+  ]
+}

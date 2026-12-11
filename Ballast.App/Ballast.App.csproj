@@ -19,4 +19,9 @@
     <ProjectReference Include="..\Ballast.Core\Ballast.Core.csproj" />
     <ProjectReference Include="..\Ballast.Platform\Ballast.Platform.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- VM tests need group/item internals (backing records, display caps). -->
+    <InternalsVisibleTo Include="Ballast.App.Tests" />
+  </ItemGroup>
 </Project>

@@ -9,4 +9,9 @@
     <InternalsVisibleTo Include="Ballast.Core.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Cleanup rules are data (decision 11): embedded JSON, loaded by RuleSetLoader. -->
+    <EmbeddedResource Include="Rules\Data\*.json" />
+  </ItemGroup>
+
 </Project>

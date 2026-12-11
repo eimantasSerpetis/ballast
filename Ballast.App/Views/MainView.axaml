@@ -14,6 +14,9 @@
     <DataTemplate DataType="vm:LargestTabViewModel">
       <views:LargestTabView />
     </DataTemplate>
+    <DataTemplate DataType="vm:SuggestionsTabViewModel">
+      <views:SuggestionsTabView />
+    </DataTemplate>
   </UserControl.DataTemplates>
   <Grid RowDefinitions="Auto,Auto,*" Margin="0">
     <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="16,12" ColumnSpacing="12">
@@ -84,7 +87,7 @@
         </ScrollViewer>
       </Border>
 
-      <!-- Tab content lands in slices 05-09; Tree since 05, Largest since 06, others placeholders -->
+      <!-- Tab content lands in slices 05-09; Tree since 05, Largest since 06, Suggestions since 07, Queue placeholder -->
       <TabControl Grid.Column="1" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}" Margin="12,0,12,12">
         <TabItem Header="Tree">
           <Grid RowDefinitions="Auto,*">
@@ -102,7 +105,7 @@
           <ContentControl Content="{Binding Largest}" />
         </TabItem>
         <TabItem Header="Suggestions">
-          <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />
+          <ContentControl Content="{Binding Suggestions}" />
         </TabItem>
         <TabItem Header="Queue">
           <TextBlock Text="Nothing to show here." HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6" />

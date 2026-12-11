@@ -6,11 +6,17 @@ namespace Ballast.Platform;
 /// <summary>
 /// Real-OS <see cref="IPlatformServices"/>. Drive enumeration includes fixed and removable
 /// drives with ready media (decision 5: external drives in MVP, network drives out);
-/// unreadable/offline entries are skipped, never thrown.
+/// unreadable/offline entries are skipped, never thrown. Also serves the protected-path
+/// denylist (PROJECT_BRIEF §6).
 /// </summary>
-public sealed class PlatformServices : IPlatformServices
+public sealed class PlatformServices : IPlatformServices, IProtectedPathSource
 {
     public static PlatformServices Instance { get; } = new();
+
+    public IReadOnlyList<string> GetProtectedPaths() => ProtectedPaths.GetForCurrentOs();
+
+    public bool IsProtected(string path) =>
+        ProtectedPathCheck.IsProtected(path, GetProtectedPaths());
 
     public IReadOnlyList<DriveModel> GetDrives()
     {

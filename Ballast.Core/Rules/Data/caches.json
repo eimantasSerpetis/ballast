@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "browser-caches",
+      "category": "Caches",
+      "description": "Browser caches",
+      "risk": "safe",
+      "explanationTemplate": "Browser caches are re-downloaded on demand; deleting them only slows the first visits until the cache refills. Suggested {count} item(s), {size}.",
+      "criteria": {
+        "target": "folders",
+        "pathGlobs": [
+          "**/Google/Chrome/User Data/*/Cache",
+          "**/Google/Chrome/User Data/*/Code Cache",
+          "**/Google/Chrome/User Data/*/GPUCache",
+          "**/Microsoft/Edge/User Data/*/Cache",
+          "**/Microsoft/Edge/User Data/*/Code Cache",
+          "**/Microsoft/Edge/User Data/*/GPUCache",
+          "**/Mozilla/Firefox/Profiles/*/cache2"
+        ]
+      }
+    },
+    {
+      "id": "package-manager-caches",
+      "category": "Caches",
+      "description": "Package manager caches",
+      "risk": "safe",
+      "explanationTemplate": "Package managers re-download cached packages when needed; clearing the cache only costs network time later. Suggested {count} item(s), {size}.",
+      "criteria": {
+        "target": "folders",
+        "pathGlobs": [
+          "**/npm-cache",
+          "**/pip/cache",
+          "**/.nuget/packages"
+        ]
+      }
+    }
+  ]
+}

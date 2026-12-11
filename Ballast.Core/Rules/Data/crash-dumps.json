@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "crash-dumps",
+      "category": "Crash dumps",
+      "description": "Crash dump files",
+      "risk": "safe",
+      "explanationTemplate": "Crash dumps are diagnostic snapshots from past crashes; once a problem is reported they are no longer needed. Suggested {count} item(s), {size}.",
+      "criteria": {
+        "target": "files",
+        "nameGlobs": ["*.dmp"]
+      }
+    }
+  ]
+}

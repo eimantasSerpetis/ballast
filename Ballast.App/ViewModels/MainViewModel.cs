@@ -31,6 +31,7 @@ public sealed class MainViewModel : ViewModelBase
         Drives = [.. drives];
         Tree = treeRoot is null ? null : new TreeTabViewModel(treeRoot);
         Largest = treeRoot is null ? null : new LargestTabViewModel(treeRoot, LocateInTree);
+        Suggestions = treeRoot is null ? null : new SuggestionsTabViewModel(treeRoot);
         if (Largest is not null)
         {
             // Tree-tab filter indicator tracks the Largest tab's applied chips.
@@ -84,6 +85,11 @@ public sealed class MainViewModel : ViewModelBase
     public LargestTabViewModel? Largest { get; }
 
     public bool HasLargest => Largest is not null;
+
+    /// <summary>Suggestions tab content (rule groups + selection); null without a tree.</summary>
+    public SuggestionsTabViewModel? Suggestions { get; }
+
+    public bool HasSuggestions => Suggestions is not null;
 
     /// <summary>Read-only filter indicator for the Tree tab, e.g. "Filters applied: ext=mp4".</summary>
     public string TreeFilterIndicatorText { get; private set; } = "";

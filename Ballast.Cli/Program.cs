@@ -4,6 +4,7 @@ using Ballast.Core.Filters;
 using Ballast.Core.FileSystem;
 using Ballast.Core.Formatting;
 using Ballast.Core.Reporting;
+using Ballast.Core.Rules;
 using Ballast.Core.Scanning;
 using Ballast.Platform;
 
@@ -28,6 +29,7 @@ internal static class Program
             Console.WriteLine("Usage: ballast scan <path> [--workers N] [--depth N] [--all] [--out report.json]");
             Console.WriteLine("       ballast bench <path> [--workers N]");
             Console.WriteLine("       ballast report <report.json> [--top N] [--filter size>=100MB --filter ext=mp4 --filter age>=30d]");
+            Console.WriteLine("       ballast suggest <path> [--workers N]");
             return 0;
         }
 
@@ -36,6 +38,7 @@ internal static class Program
             "scan" => RunScan(args[1..]),
             "bench" => RunBench(args[1..]),
             "report" => RunReport(args[1..]),
+            "suggest" => RunSuggest(args[1..]),
             _ => UnknownCommand(args[0]),
         };
     }
@@ -46,6 +49,7 @@ internal static class Program
         Console.WriteLine("Usage: ballast scan <path> [--workers N] [--depth N] [--all] [--out report.json]");
         Console.WriteLine("       ballast bench <path> [--workers N]");
         Console.WriteLine("       ballast report <report.json> [--top N] [--filter size>=100MB --filter ext=mp4 --filter age>=30d]");
+        Console.WriteLine("       ballast suggest <path> [--workers N]");
         return 2;
     }
 
@@ -173,6 +177,144 @@ internal static class Program
         }
 
         return 0;
+    }
+
+    private static int RunSuggest(string[] args)
+    {
+        string? path = null;
+        var workers = 0;
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--workers":
+                    if (!TryNextInt(args, ref i, out workers))
+                    {
+                        return BadSuggestUsage("--workers requires a number.");
+                    }
+
+                    break;
+                default:
+                    if (args[i].StartsWith('-'))
+                    {
+                        return BadSuggestUsage($"Unknown option '{args[i]}'.");
+                    }
+
+                    if (path is not null)
+                    {
+                        return BadSuggestUsage("Multiple paths given.");
+                    }
+
+                    path = args[i];
+                    break;
+            }
+        }
+
+        if (path is null)
+        {
+            return BadSuggestUsage("Missing <path>.");
+        }
+
+        // Rules load before anything else: a malformed rule set must fail startup loudly.
+        IReadOnlyList<CleanupRule> rules;
+        try
+        {
+            rules = RuleSetLoader.LoadEmbedded();
+        }
+        catch (RuleSetException ex)
+        {
+            Console.WriteLine($"Rule set error: {ex.Message}");
+            return 3;
+        }
+
+        try
+        {
+            path = Path.GetFullPath(path);
+        }
+        catch
+        {
+            // Keep the raw path; the existence check below will reject nonsense.
+        }
+
+        var fileSystem = RealFileSystem.Instance;
+        if (!fileSystem.DirectoryExists(path))
+        {
+            Console.WriteLine($"Not a directory: {path}");
+            return 1;
+        }
+
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            cts.Cancel();
+        };
+
+        Console.WriteLine($"Scanning {path} with {(workers > 0 ? workers : Environment.ProcessorCount)} workers...");
+        ScanResult result;
+        using (var display = new ScanProgressDisplay(Stopwatch.StartNew()))
+        {
+            result = Scanner.Scan(fileSystem, path, new ScannerOptions { WorkerCount = workers }, display, cts.Token);
+        }
+
+        Console.WriteLine();
+        if (result.Cancelled)
+        {
+            Console.WriteLine("Scan was cancelled — suggestions cover completed parts only.");
+        }
+
+        var protectedPaths = PlatformServices.Instance.GetProtectedPaths();
+        var suggestions = RuleEngine.Evaluate(result.Root, rules, DateTimeOffset.UtcNow, protectedPaths);
+
+        Console.WriteLine($"Suggestions for {path}:");
+        Console.WriteLine();
+        var grandTotal = 0L;
+        var grandItems = 0;
+        foreach (var suggestion in suggestions)
+        {
+            grandTotal += suggestion.TotalBytes;
+            grandItems += suggestion.Items.Count;
+            Console.WriteLine(
+                $"[{suggestion.Rule.Risk.ToString().ToLowerInvariant()}] {suggestion.Rule.Description} — " +
+                $"{suggestion.Items.Count.ToString("N0", CultureInfo.InvariantCulture)} item(s), " +
+                $"{FormatSize(suggestion.TotalBytes)}");
+            Console.WriteLine($"  why: {suggestion.Explanation}");
+            const int MaxPrintedItems = 20;
+            foreach (var item in suggestion.Items.Take(MaxPrintedItems))
+            {
+                var evidence = item.IsDirectory && item.EvidenceCount > 0
+                    ? $" ({item.EvidenceCount.ToString("N0", CultureInfo.InvariantCulture)} files inside)"
+                    : "";
+                Console.WriteLine($"    {(item.IsDirectory ? "[folder]" : "[file]  ")} {item.FullPath} — {FormatSize(item.Bytes)}{evidence}");
+            }
+
+            if (suggestion.Items.Count > MaxPrintedItems)
+            {
+                Console.WriteLine(
+                    $"    ... and {(suggestion.Items.Count - MaxPrintedItems).ToString("N0", CultureInfo.InvariantCulture)} more");
+            }
+
+            Console.WriteLine();
+        }
+
+        if (suggestions.Count == 0)
+        {
+            Console.WriteLine("  (no rule-based suggestions)");
+            Console.WriteLine();
+        }
+
+        Console.WriteLine(
+            $"Total: {grandItems.ToString("N0", CultureInfo.InvariantCulture)} item(s), {FormatSize(grandTotal)} " +
+            "across the rules above. This command only reports — nothing is deleted.");
+        return 0;
+    }
+
+    private static int BadSuggestUsage(string message)
+    {
+        Console.WriteLine(message);
+        Console.WriteLine("Usage: ballast suggest <path> [--workers N]");
+        return 2;
     }
 
     private static int BadUsage(string message)

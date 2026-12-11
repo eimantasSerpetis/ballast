@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "old-installers",
+      "category": "Downloads",
+      "description": "Old installers in Downloads (older than 30 days)",
+      "risk": "review",
+      "explanationTemplate": "Installers untouched for over 30 days; the program is most likely already installed and the setup file is redundant. Suggested {count} item(s), {size}.",
+      "criteria": {
+        "target": "files",
+        "pathGlobs": ["**/Downloads/**"],
+        "extensions": ["exe", "msi"],
+        "minAgeDays": 30
+      }
+    },
+    {
+      "id": "old-downloads",
+      "category": "Downloads",
+      "description": "Old downloads (older than 90 days)",
+      "risk": "review",
+      "explanationTemplate": "Downloads untouched for over 90 days; check they are not needed before deleting. Suggested {count} item(s), {size}.",
+      "criteria": {
+        "target": "files",
+        "pathGlobs": ["**/Downloads/**"],
+        "excludeExtensions": ["exe", "msi"],
+        "minAgeDays": 90
+      }
+    }
+  ]
+}
