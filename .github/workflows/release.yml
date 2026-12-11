@@ -1,0 +1,119 @@
+name: Release
+
+# Slice 10: tag-triggered portable release (decision 8: self-contained single-file
+# per RID, untrimmed — trimming failed at publish time, see decisions.md).
+# Pushing a tag like `v0.1.0` builds every RID, smoke-tests the Windows exe,
+# zips one artifact per RID, and publishes a GitHub release with auto notes.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Primary, owner-tested platform: publish + smoke test (launch + fixture scan).
+          - os: windows-latest
+            rid: win-x64
+            smoke: true
+          # Compile-and-publish only (decision 2: no owner testing on these).
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: macos-latest
+            rid: osx-arm64
+          - os: macos-latest
+            rid: osx-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test (windows-latest only, same gates as CI)
+        if: matrix.smoke
+        env:
+          BALLAST_TEST_TRASH: 1
+        run: dotnet test
+
+      - name: Publish (${{ matrix.rid }})
+        run: dotnet publish Ballast.App -c Release -r ${{ matrix.rid }}
+
+      - name: Smoke test (launch + fixture scan + no-writes-beside-exe)
+        if: matrix.smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "Ballast.App/bin/Release/net10.0/${{ matrix.rid }}/publish/Ballast.App.exe"
+          $fixture = Join-Path $env:RUNNER_TEMP "ballast-smoke-fixture"
+          New-Item -ItemType Directory -Force -Path $fixture | Out-Null
+          Set-Content -Path (Join-Path $fixture 'a.txt') -Value 'hello'
+          Set-Content -Path (Join-Path $fixture 'b.log') -Value ('x' * 1000)
+          New-Item -ItemType Directory -Force -Path (Join-Path $fixture 'sub') | Out-Null
+          Set-Content -Path (Join-Path $fixture 'sub/c.bin') -Value ('y' * 5000)
+
+          # Headless: the single-file bundle must run the real scanner end to end.
+          $scan = Start-Process -FilePath $exe -ArgumentList '--smoke-scan', $fixture -Wait -PassThru -WindowStyle Hidden
+          if ($scan.ExitCode -ne 0) { throw "smoke-scan failed with exit code $($scan.ExitCode)" }
+
+          # GUI: the window must come up (Avalonia/XAML load) and stay alive.
+          $before = (Get-ChildItem (Split-Path $exe) | Sort-Object Name | ForEach-Object { "$($_.Name):$($_.Length)" }) -join ';'
+          $gui = Start-Process -FilePath $exe -PassThru
+          try {
+            Start-Sleep -Seconds 12
+            if ($gui.HasExited) { throw "GUI exited early (exit code $($gui.ExitCode))" }
+          } finally {
+            if (-not $gui.HasExited) { Stop-Process -Id $gui.Id -Force }
+          }
+          Start-Sleep -Seconds 2
+
+          # Decision 13: nothing may be written next to the exe.
+          $after = (Get-ChildItem (Split-Path $exe) | Sort-Object Name | ForEach-Object { "$($_.Name):$($_.Length)" }) -join ';'
+          if ($before -ne $after) { throw "files changed next to the exe: before=[$before] after=[$after]" }
+
+      - name: Stage + zip artifact
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pub = "Ballast.App/bin/Release/net10.0/${{ matrix.rid }}/publish"
+          $stage = Join-Path $env:RUNNER_TEMP "stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          # The publish output is a true single file (native libs are bundled, PDBs
+          # are excluded from the release payload; the exe name differs per OS).
+          $exeName = if ('${{ matrix.os }}' -like 'windows-*') { 'Ballast.App.exe' } else { 'Ballast.App' }
+          $zipName = if ('${{ matrix.os }}' -like 'windows-*') { 'Ballast.exe' } else { 'Ballast' }
+          Copy-Item (Join-Path $pub $exeName) (Join-Path $stage $zipName)
+          Compress-Archive -Path (Join-Path $stage $zipName) -DestinationPath "Ballast_${{ matrix.rid }}.zip" -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ballast_${{ matrix.rid }}
+          path: Ballast_${{ matrix.rid }}.zip
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub release (auto-generated notes)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            && gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber \
+            || gh release create "$GITHUB_REF_NAME" dist/*.zip --generate-notes --title "Ballast $GITHUB_REF_NAME"

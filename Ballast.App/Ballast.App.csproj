@@ -2,6 +2,20 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Slice 10 release shape (decision 8): self-contained single-file per RID; the
+         RID comes from the publish profile or -r. These properties only affect
+         `dotnet publish`, not build/test/run. Trimming was tried per decision 8 and
+         FAILED at publish time (System.Text.Json reflection IL2026 in ActionLog/
+         RuleSetLoader/SettingsStore + COM-interop IL2050 in TrashInterop), so it stays
+         off — fallback to untrimmed single file was pre-agreed; see decisions.md. -->
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- Avalonia's native backends (Skia/GLES/HarfBuzz) must go inside the single
+         file, otherwise the "single-file" exe ships with three loose DLLs beside it. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Embed managed PDBs so the release zip only needs the exe itself
+         (the Skia/HarfBuzz native PDBs alone would add ~100 MB). -->
+    <DebugType Condition="'$(PublishSingleFile)' != ''">embedded</DebugType>
   </PropertyGroup>
 
   <ItemGroup>

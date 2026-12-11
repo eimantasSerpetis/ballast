@@ -64,7 +64,7 @@ Instructions for AI coding agents working on Ballast (disk analyzer + cleanup su
   `$env:BALLAST_TEST_TRASH="1"; dotnet test tests/Ballast.IntegrationTests`
 - Run CLI: `dotnet run --project Ballast.Cli`
 - Run app: `dotnet run --project Ballast.App`
-- Publish: not implemented yet (tag-triggered single-file publish arrives with slice 10)
+- Publish (local check): `dotnet publish Ballast.App -c Release -r win-x64` (single-file, self-contained, untrimmed — decision 8 fallback; output `Ballast.App/bin/Release/net10.0/win-x64/publish/Ballast.App.exe`, smoke-check with `--smoke-scan <dir>`). Release: push a `v*` tag → `.github/workflows/release.yml` builds all RIDs, smoke-tests win-x64, and publishes zips to a GitHub release with auto notes.
 
 ## Communication & token efficiency
 - No progress narration ("Now I will...", "Let me check..."), no restating the task, no praise or filler.

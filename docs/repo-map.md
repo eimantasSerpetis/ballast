@@ -57,7 +57,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `ScanProgressDisplay.cs` — progress rendering to console
 
 ### Ballast.App
-- `Program.cs`, `App.axaml(.cs)`, `MainWindow.axaml(.cs)` — Avalonia bootstrap
+- `Program.cs`, `App.axaml(.cs)`, `MainWindow.axaml(.cs)` — Avalonia bootstrap (`--smoke-scan <dir>` headless arg runs the real scanner and exits; used by the release smoke test)
 - `ViewModels/ShellViewModel.cs` — top-level state machine (target → progress → tabs)
 - `ViewModels/MainViewModel.cs`, `ViewModels/ProgressViewModel.cs` — scan orchestration + progress display
 - `ViewModels/TreeTabViewModel.cs` — tree tab (flat virtualized list, drill-down)
@@ -86,6 +86,8 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `.gitattributes` — LF line-ending policy
 - `.editorconfig` — code style
 - `.github/workflows/ci.yml` — CI (build + test)
+- `.github/workflows/release.yml` — tag-triggered release: publishes self-contained single-file exes per RID (win-x64 smoke-tested, linux-x64/osx-arm64/osx-x64 compile-only), zips one exe per RID, creates a GitHub release with auto notes
+- `Ballast.App/Properties/PublishProfiles/*.pubxml` — per-RID publish profiles (win-x64, linux-x64, osx-arm64, osx-x64); single-file/self-contained settings live in `Ballast.App.csproj`
 
 ## Docs index
 
@@ -106,10 +108,13 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - Trash round trip (no GUI, self-created temp dirs only): `$env:BALLAST_TEST_TRASH="1"; dotnet test tests/Ballast.IntegrationTests`
 - Run CLI: `dotnet run --project Ballast.Cli`
 - Run app: `dotnet run --project Ballast.App`
+- Publish (local check): `dotnet publish Ballast.App -c Release -r win-x64` → single exe at `Ballast.App/bin/Release/net10.0/win-x64/publish/Ballast.App.exe`; smoke: `<exe> --smoke-scan <dir>` (exit 0 ok)
+- Release: push a `v*` tag → `.github/workflows/release.yml` publishes zips to a GitHub release
 
 ## Current state
 
-- Done: slices 00–08, 09, 13, 14. Slice 10 (packaging) is next.
+- Done: slices 00–10, 13, 14. Slice 11 (MFT scan) is next.
+- Slice 10 delivered packaging: untrimmed self-contained single-file per RID (trimming failed, decision 44), tag-triggered release workflow with win-x64 smoke test (launch + fixture scan + no-writes-beside-exe), README download/run instructions, and the `--smoke-scan` headless arg on the App exe.
 - Slice 09 delivered the treemap: pure squarified layout + tile builder in Core, custom-rendered `TreemapControl` in App, category legend/colors, tooltip, click/Enter zoom, arrow-key navigation, right-click menu, and a 200k-node perf guard test. Navigation is shared with the Tree tab via a MainViewModel relay (decision #43) — the treemap has no breadcrumb of its own; the header breadcrumb (Tree-driven) repoints it.
 - Slice 14 fixed the real-shell delete chain (three wrong COM GUIDs in `TrashInterop.cs`, decisions #41/#42) and the never-exercised restore layer (`RecycleBinFile` `$`-prefix, v2 null-terminator, directory entries); the gated trash round trip now runs in CI (`BALLAST_TEST_TRASH=1`).
 - Slice 08 delivered the full safe-cleanup chain: queue → review (quota-aware permanent section) → trash/permanent delete with per-item results → action log → best-effort undo. Real-OS delete + undo verified by the CI-round-trip tests; owner App-flow verification for slice 14 is noted in its Done notes.
