@@ -104,6 +104,10 @@ jobs:
     needs: publish
     runs-on: ubuntu-latest
     steps:
+      # gh release infers the repo from the git checkout context.
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
