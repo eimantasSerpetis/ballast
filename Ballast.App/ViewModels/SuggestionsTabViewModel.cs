@@ -199,22 +199,40 @@ public sealed class SuggestionsTabViewModel : ViewModelBase
 
     private void AddToQueue()
     {
-        var additions = new List<QueueAddition>();
+        var additions = new List<(SuggestionItemViewModel Item, QueueAddition Addition)>();
         foreach (var group in Groups)
         {
             foreach (var item in group.Items)
             {
                 if (item.IsChecked)
                 {
-                    additions.Add(new QueueAddition(item.Item, group.Rule));
-                    item.IsChecked = false; // consumed — nothing stays pre-selected in the queue
+                    additions.Add((item, new QueueAddition(item.Item, group.Rule)));
                 }
             }
         }
 
-        if (additions.Count > 0)
+        if (additions.Count == 0)
         {
-            AddToQueueRequested?.Invoke(additions);
+            return;
+        }
+
+        try
+        {
+            // Hand off first; only uncheck AFTER every handler returned without
+            // throwing. If the hand-off fails the selection must survive so the
+            // user can retry — no silent data loss (nothing stays pre-selected
+            // in the queue either way).
+            AddToQueueRequested?.Invoke([.. additions.Select(a => a.Addition)]);
+        }
+        catch (Exception ex)
+        {
+            ErrorText = $"Could not add to queue: {ex.Message}";
+            return;
+        }
+
+        foreach (var (item, _) in additions)
+        {
+            item.IsChecked = false; // consumed
         }
     }
 

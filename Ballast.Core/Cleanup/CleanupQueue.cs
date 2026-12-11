@@ -96,10 +96,14 @@ public static class CleanupQueueBuilder
 {
     public static IReadOnlyList<CleanupEntry> Build(IEnumerable<CleanupEntry> entries)
     {
+        // Materialize once: the dedupe pass below re-enumerates the source, and a lazy
+        // caller projection (e.g. Suggestions → queue hand-off) would then produce new
+        // record instances that the reference-based final filter silently drops.
+        var source = entries.ToList();
         var caseInsensitive = OperatingSystem.IsWindows();
 
         // Folders first, then shorter paths, so an outer folder is accepted before its contents.
-        var ordered = entries
+        var ordered = source
             .OrderByDescending(e => e.IsDirectory)
             .ThenBy(e => e.FullPath.Length)
             .ThenBy(e => e.FullPath, StringComparer.OrdinalIgnoreCase)
@@ -131,7 +135,7 @@ public static class CleanupQueueBuilder
 
         // Preserve the caller's original order for stable display.
         var kept = new HashSet<CleanupEntry>(result, ReferenceEqualityComparer.Instance);
-        return [.. entries.Where(kept.Contains)];
+        return [.. source.Where(kept.Contains)];
     }
 
     private static StringComparer Compare(bool caseInsensitive) =>

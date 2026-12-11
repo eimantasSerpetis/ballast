@@ -126,6 +126,22 @@ public class SuggestionsTabViewModelTests
     }
 
     [Fact]
+    public void AddToQueue_WhenHandlerThrows_KeepsSelectionAndReports()
+    {
+        var vm = new SuggestionsTabViewModel(
+            TreeFake.Scan(new TreeFake.FileSystem().AddDirectory(@"C:\r"), @"C:\r").Root,
+            suggestions: [Suggestion("a", SuggestionRisk.Safe, 1)]);
+        vm.Groups[0].Items[0].IsChecked = true;
+
+        vm.AddToQueueRequested += _ => throw new InvalidOperationException("hand-off broke");
+        vm.AddToQueueCommand.Execute(null);
+
+        Assert.True(vm.Groups[0].Items[0].IsChecked); // selection survives — user can retry
+        Assert.True(vm.HasError);
+        Assert.Contains("hand-off broke", vm.ErrorText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FromRealRules_OnSyntheticTree_ProducesSameSetTheEngineGives()
     {
         // The CLI/UI parity contract: the tab must render exactly the engine's output.

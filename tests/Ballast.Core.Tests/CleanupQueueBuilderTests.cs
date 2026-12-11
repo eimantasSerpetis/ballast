@@ -63,6 +63,20 @@ public sealed class CleanupQueueBuilderTests
     }
 
     [Fact]
+    public void Lazy_Projection_Input_Is_Kept()
+    {
+        // Regression: Build enumerates its source twice (dedupe pass, then the
+        // order-preserving filter). A lazy projection re-evaluates on the second
+        // pass and produced new record instances, which the reference-based final
+        // filter silently dropped — the queue ended up empty.
+        var entries = new[] { @"C:\a\t.txt", @"C:\b\t.txt" }
+            .Select(path => File(path, 10));
+        var queue = CleanupQueueBuilder.Build(entries);
+        Assert.Equal(2, queue.Count);
+        Assert.All(queue, e => Assert.Equal(10, e.Bytes));
+    }
+
+    [Fact]
     public void Totals_Breakdown_Sums_Per_Risk()
     {
         var totals = CleanupTotals.Compute([

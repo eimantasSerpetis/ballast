@@ -152,6 +152,34 @@ public class MainViewModelTests
     }
 
     [Fact]
+    public void AddToQueue_HandsCheckedSuggestionsToQueue_AndSwitchesToTheQueueTab()
+    {
+        var fs = new TreeFake.FileSystem()
+            .AddDirectory(@"C:\root\Windows\Temp")
+            .AddFile(@"C:\root\Windows\Temp\a.tmp", 100);
+        var result = TreeFake.Scan(fs, @"C:\root");
+        var services = new FakePlatformServices(TestDrive);
+        var main = new MainViewModel(
+            Summary(),
+            [DriveRowViewModel.From(TestDrive)],
+            treeRoot: result.Root,
+            platformServices: services,
+            protectedPaths: services);
+
+        Assert.True(main.HasSuggestions);
+        var item = main.Suggestions!.Groups.SelectMany(g => g.Items).Single();
+        item.IsChecked = true;
+        Assert.Equal(0, main.SelectedTabIndex); // user is on the Suggestions tab
+
+        main.Suggestions.AddToQueueCommand.Execute(null);
+
+        var entry = Assert.Single(main.Queue!.Entries);
+        Assert.Equal(item.Item.FullPath, entry.Entry.FullPath);
+        Assert.True(main.Queue.HasEntries);
+        Assert.Equal(MainViewModel.QueueTabIndex, main.SelectedTabIndex); // landed on the Queue tab
+    }
+
+    [Fact]
     public void ReScanCommand_RestartsTheScanOfTheSameRoot()
     {
         var scanCount = 0;
