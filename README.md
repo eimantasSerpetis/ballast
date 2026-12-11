@@ -11,6 +11,16 @@ dotnet test
 
 Requires the .NET 10 SDK (pinned in `global.json`).
 
+The real-shell Recycle Bin round trip (delete → bin destination → restore) is an
+opt-in, destructive-safe integration test that only touches temp directories it
+creates itself:
+
+```powershell
+$env:BALLAST_TEST_TRASH="1"; dotnet test tests/Ballast.IntegrationTests
+```
+
+CI runs it on every push (`windows-latest`).
+
 ## Run
 
 ```powershell

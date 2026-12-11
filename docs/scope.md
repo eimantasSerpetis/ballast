@@ -37,3 +37,8 @@ Admin rights required for basic use. Any deletion without explicit confirmation.
 
 ## Open questions
 - Auto-update mechanism for the portable build (park; revisit after MVP)
+- CLI `ballast clean --execute` — a sandboxed real-delete mode for manual end-to-end runs without the GUI
+  (would amend decision 39; requires printed dry-run review + explicit `--yes`, trash-only, root-restricted).
+  **Planner recommendation: not needed for MVP** — the gated `BALLAST_TEST_TRASH` integration tests (slice 14,
+  also on in CI) already give agents a headless real-delete harness; revisit only if the owner wants scripted
+  real cleanups.

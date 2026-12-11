@@ -31,9 +31,17 @@ internal static class TrashInterop
     private const uint SIGDN_FILESYSPATH = 0x80058000;
 
     // ---------------- COM interface declarations (exact vtable order) ----------------
+    // GUIDs verified against the Windows SDK 10.0.14393.0 headers ShObjIdl.h /
+    // ShObjIdl_core.h and a live STA round trip (docs/decisions.md #41). Do NOT
+    // "fix" them back to the hallucinated values that shipped in slice 08:
+    //   IShellItem                    {43826d1e-e718-42ee-bc55-a1e261c37bfe}  (IID_IShellItem)
+    //   IFileOperationProgressSink    {04b0f1a7-9490-44bc-96e1-4296a31252e2}  (IID_IFileOperationProgressSink)
+    //   IFileOperation                {947AAB5F-0A5C-4C13-B4D6-4BF7836FC9F8}  (IID_IFileOperation — was already correct)
+    //   FileOperation coclass         {3ad05575-8857-4850-9277-11b85bdb8e09}  (CLSID_FileOperation,
+    //                                  registered → %SystemRoot%\system32\windows.storage.dll, ThreadingModel Apartment)
 
     [ComImport]
-    [Guid("43826D3E-EF8D-4757-9F6B-436560900288")]
+    [Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe")] // IID_IShellItem (ShObjIdl_core.h)
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IShellItem
     {
@@ -49,7 +57,7 @@ internal static class TrashInterop
     }
 
     [ComImport]
-    [Guid("9477C0F2-1A89-405C-8A23-A0D6B111696C")]
+    [Guid("04b0f1a7-9490-44bc-96e1-4296a31252e2")] // IID_IFileOperationProgressSink (ShObjIdl_core.h)
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IFileOperationProgressSink
     {
@@ -85,7 +93,7 @@ internal static class TrashInterop
     }
 
     [ComImport]
-    [Guid("947AAB5F-0A5C-4C13-B4D6-4BF7836FC9F8")]
+    [Guid("947AAB5F-0A5C-4C13-B4D6-4BF7836FC9F8")] // IID_IFileOperation (ShObjIdl_core.h) — verified correct
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IFileOperation
     {
@@ -131,7 +139,7 @@ internal static class TrashInterop
     }
 
     [ComImport]
-    [Guid("3AD05575-8857-4850-9277-11B85BDB8E9C")]
+    [Guid("3ad05575-8857-4850-9277-11b85bdb8e09")] // CLSID_FileOperation (ShObjIdl.h)
     private class FileOperationClass
     {
     }
@@ -289,12 +297,13 @@ internal static class TrashInterop
         return results;
     }
 
-    private static readonly Guid IID_IShellItem = new("43826D3E-EF8D-4757-9F6B-436560900288");
+    private static readonly Guid IID_IShellItem = new("43826d1e-e718-42ee-bc55-a1e261c37bfe");
 
     private sealed class DeleteSink : IFileOperationProgressSink
     {
         private readonly string _sourcePath;
-        private uint _hrDelete;
+        private uint _hrDelete;      // per-item PostDeleteItem result (success-severity non-zero on a real recycle, e.g. 0x00270008)
+        private uint _hrOperation;   // operation-level result; carries the exception HRESULT on the catch path
         private bool _aborted;
         private string? _destination;
 
@@ -305,26 +314,46 @@ internal static class TrashInterop
         public void Complete(uint operationHResult, bool aborted, string? destination)
         {
             _aborted = aborted;
+            _hrOperation = operationHResult;
             if (destination is not null)
             {
                 _destination = destination;
             }
         }
 
+        // Severity bit clear = success. The shell returns success-severity non-zero
+        // HRESULTs (0x00270008 was observed on a successful recycle), so an equality
+        // check against 0 would report real successes as failures.
+        private static bool Succeeded(uint hr) => (hr & 0x80000000u) == 0;
+
         public BatchItemResult ToResult()
         {
-            if (_destination is not null && _hrDelete == 0 && !_aborted)
+            if (!_aborted && Succeeded(_hrDelete) && Succeeded(_hrOperation) && _destination is not null)
             {
                 return new BatchItemResult(_sourcePath, Moved: true, _destination, null);
             }
 
-            var error = _aborted
-                ? "Operation aborted."
-                : _hrDelete != 0
-                    ? $"{Win32Message(_hrDelete)} (0x{_hrDelete:X8})"
-                    : string.IsNullOrWhiteSpace(_destination)
-                        ? "Not recycled — the shell deleted or could not move the item; nothing was destroyed silently."
-                        : "Operation failed.";
+            string error;
+            if (_aborted)
+            {
+                error = "Operation aborted.";
+            }
+            else if (!Succeeded(_hrOperation))
+            {
+                // The real failure (e.g. REGDB_E_CLASSNOTREG from CoCreate/QI, or
+                // HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND) for a missing path).
+                error = $"{Win32Message(_hrOperation)} (0x{_hrOperation:X8})";
+            }
+            else if (!Succeeded(_hrDelete))
+            {
+                error = $"{Win32Message(_hrDelete)} (0x{_hrDelete:X8})";
+            }
+            else
+            {
+                error =
+                    $"Not recycled — the shell deleted or could not move the item; nothing was destroyed silently. (PostDeleteItem 0x{_hrDelete:X8}, destination {(string.IsNullOrWhiteSpace(_destination) ? "missing" : "unset")})";
+            }
+
             return new BatchItemResult(_sourcePath, Moved: false, null, error);
         }
 

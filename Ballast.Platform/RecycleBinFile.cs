@@ -21,9 +21,9 @@ internal static class RecycleBinFile
         try
         {
             var metadataPath = MetadataPathOf(dataFilePath);
-            if (!File.Exists(metadataPath) || !File.Exists(dataFilePath))
+            if (!File.Exists(metadataPath) || !(File.Exists(dataFilePath) || Directory.Exists(dataFilePath)))
             {
-                return null;
+                return null; // the $R payload is a directory for deleted folders
             }
 
             var bytes = File.ReadAllBytes(metadataPath);
@@ -50,6 +50,9 @@ internal static class RecycleBinFile
                 }
 
                 originalPath = System.Text.Encoding.Unicode.GetString(bytes, 28, nameLength * 2);
+                // Windows stores the name WITH its null terminator in the length field
+                // (verified live: 92 chars for a 91-char path); trim only trailing nulls.
+                originalPath = originalPath.TrimEnd('\0');
             }
             else if (version == 1)
             {
@@ -67,8 +70,19 @@ internal static class RecycleBinFile
                 return null; // Unknown metadata version — refuse, do not guess.
             }
 
+            // Directory entries store the original path WITH a trailing separator
+            // (verified live on Windows 11: "...\folder\"); files never do. Normalize
+            // exactly one trailing separator; anything else stays a refusal.
+            if (originalPath.EndsWith('\\'))
+            {
+                originalPath = originalPath[..^1];
+                if (originalPath.EndsWith('\\'))
+                {
+                    return null;
+                }
+            }
+
             if (!Path.IsPathRooted(originalPath)
-                || originalPath.EndsWith('\\')
                 || originalPath.Contains('\0'))
             {
                 return null;
@@ -144,8 +158,14 @@ internal static class RecycleBinFile
     {
         var directory = Path.GetDirectoryName(dataFilePath) ?? string.Empty;
         var name = Path.GetFileName(dataFilePath);
-        if (name.Length > 0 && (name[0] == 'R' || name[0] == 'r'))
+        if (name.Length > 1 && name[0] == '$' && (name[1] == 'R' || name[1] == 'r'))
         {
+            // Real bin layout: "$R<stem>" → sibling "$I<stem>".
+            name = "$I" + name[2..];
+        }
+        else if (name.Length > 0 && (name[0] == 'R' || name[0] == 'r'))
+        {
+            // Tolerate callers that pass the stem without the '$' prefix.
             name = "I" + name[1..];
         }
 

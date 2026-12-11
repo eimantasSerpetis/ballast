@@ -20,4 +20,8 @@ jobs:
         run: dotnet build
 
       - name: Test
+        env:
+          # Real-shell trash round trip (slice 14): destructive-safe (self-created temp
+          # dirs only), so CI exercises the actual IFileOperation delete chain on every push.
+          BALLAST_TEST_TRASH: 1
         run: dotnet test --no-build

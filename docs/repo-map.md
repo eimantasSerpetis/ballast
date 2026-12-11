@@ -11,7 +11,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `Ballast.App` — Avalonia UI (MVVM, hand-rolled base classes)
 - `tests/Ballast.Core.Tests` — unit tests for Core (fake filesystem)
 - `tests/Ballast.App.Tests` — unit tests for App view models
-- `tests/Ballast.IntegrationTests` — opt-in real-drive tests, run only when `BALLAST_TEST_REALPATH` is set
+- `tests/Ballast.IntegrationTests` — real-drive read-only tests gated on `BALLAST_TEST_REALPATH`, plus the destructive-safe trash round trip (`TrashRoundTripTests.cs`, platform-level + executor-level + real-error assertion) gated on `BALLAST_TEST_TRASH` (on in CI)
 
 ## Key interfaces & contracts
 
@@ -67,7 +67,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 
 - `tests/Ballast.Core.Tests` → covers Ballast.Core; `FakeFileSystem.cs` is the in-memory FS helper; `CleanupQueueBuilderTests`/`TrashQuotaEvaluatorTests`/`ActionLogTests` (+ `CleanupExecutorTests` in `ActionLogTests.cs`) cover the cleanup chain
 - `tests/Ballast.App.Tests` → covers App view models; `TestSupport.cs` holds shared helpers (`FakePlatformServices` scriptable fake, `ImmediateDispatcher`); `QueueTabViewModelTests.cs` covers review/undo/log flow
-- `tests/Ballast.IntegrationTests` → real-drive, read-only; skipped unless `BALLAST_TEST_REALPATH` is set; `TrashRoundTripTests.cs` (trash → restore round trip on a self-created temp dir) is a separate opt-in gated on `BALLAST_TEST_TRASH`
+- `tests/Ballast.IntegrationTests` → real-drive, read-only; skipped unless `BALLAST_TEST_REALPATH` is set; `TrashRoundTripTests.cs` (platform-level round trip, executor-level queue round trip with undo, and a nonexistent-path real-error test — all destructive-safe on self-created temp dirs) is a separate opt-in gated on `BALLAST_TEST_TRASH`
 
 ## Build/config files
 
@@ -95,10 +95,12 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 
 - Build: `dotnet build` (zero warnings required; warnings are errors)
 - Test: `dotnet test` (real-drive integration tests skip unless `BALLAST_TEST_REALPATH` is set)
+- Trash round trip (no GUI, self-created temp dirs only): `$env:BALLAST_TEST_TRASH="1"; dotnet test tests/Ballast.IntegrationTests`
 - Run CLI: `dotnet run --project Ballast.Cli`
 - Run app: `dotnet run --project Ballast.App`
 
 ## Current state
 
-- Done: slices 00–08, 13. Next: slice 09 (treemap).
-- Slice 08 delivered the full safe-cleanup chain: queue → review (quota-aware permanent section) → trash/permanent delete with per-item results → action log → best-effort undo. The owner's first real deletion test (App flow) is still pending.
+- Done: slices 00–08, 13, 14. Slice 09 (treemap) is next.
+- Slice 14 fixed the real-shell delete chain (three wrong COM GUIDs in `TrashInterop.cs`, decisions #41/#42) and the never-exercised restore layer (`RecycleBinFile` `$`-prefix, v2 null-terminator, directory entries); the gated trash round trip now runs in CI (`BALLAST_TEST_TRASH=1`).
+- Slice 08 delivered the full safe-cleanup chain: queue → review (quota-aware permanent section) → trash/permanent delete with per-item results → action log → best-effort undo. Real-OS delete + undo verified by the CI-round-trip tests; owner App-flow verification for slice 14 is noted in its Done notes.

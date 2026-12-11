@@ -60,6 +60,8 @@ Instructions for AI coding agents working on Ballast (disk analyzer + cleanup su
 ## Commands
 - Build: `dotnet build` (zero warnings required; warnings are errors)
 - Test: `dotnet test` (real-drive integration tests skip unless `BALLAST_TEST_REALPATH` is set)
+- Trash round trip (no GUI needed, destructive-safe on self-created temp dirs only):
+  `$env:BALLAST_TEST_TRASH="1"; dotnet test tests/Ballast.IntegrationTests`
 - Run CLI: `dotnet run --project Ballast.Cli`
 - Run app: `dotnet run --project Ballast.App`
 - Publish: not implemented yet (tag-triggered single-file publish arrives with slice 10)

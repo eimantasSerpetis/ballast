@@ -112,4 +112,136 @@ public sealed class TrashRoundTripTests
             }
         }
     }
+
+    [TrashFact]
+    public void Executor_DeleteToTrash_OverQueue_Then_Undo_RoundTrips()
+    {
+        var platform = PlatformServices.Instance;
+        Assert.True(platform.SupportsTrash, "the trash round-trip needs a platform with a trash layer");
+
+        var workDir = Path.Combine(
+            Path.GetTempPath(), $"ballast-trash-exec-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workDir);
+        try
+        {
+            // Fixture: two files at different depths plus one directory (which carries
+            // an inner file that is NOT queued separately — no overlapping deletions).
+            var fileA = Path.Combine(workDir, "a.txt");
+            var nestedDir = Path.Combine(workDir, "nested");
+            Directory.CreateDirectory(nestedDir);
+            var fileB = Path.Combine(nestedDir, "b.txt");
+            var dirToDelete = Path.Combine(workDir, "folder");
+            var innerFile = Path.Combine(dirToDelete, "c.txt");
+            Directory.CreateDirectory(dirToDelete);
+            File.WriteAllBytes(fileA, new byte[101]);
+            File.WriteAllBytes(fileB, new byte[202]);
+            File.WriteAllBytes(innerFile, new byte[303]);
+
+            var entries = new List<CleanupEntry>
+            {
+                MakeEntry(fileA, IsDirectory: false),
+                MakeEntry(fileB, IsDirectory: false),
+                MakeEntry(dirToDelete, IsDirectory: true),
+            };
+
+            var logPath = Path.Combine(workDir, "actions.jsonl");
+            var executor = new CleanupExecutor(platform, platform, new ActionLog(logPath));
+
+            // 1. Delete the whole queue to the trash.
+            var run = executor.DeleteToTrash(entries);
+            Assert.All(run.Items, i => Assert.Equal(CleanupItemStatus.DeletedToTrash, i.Status));
+            Assert.All(run.Items, i => Assert.True(
+                i.TrashDestination is not null && (File.Exists(i.TrashDestination) || Directory.Exists(i.TrashDestination)),
+                "each item must record a real bin destination"));
+            Assert.All(entries, e => Assert.False(
+                File.Exists(e.FullPath) || Directory.Exists(e.FullPath),
+                $"{e.FullPath} must be gone after the delete"));
+
+            // 2. The action log records every trash line as restorable.
+            var logAfterDelete = new ActionLog(logPath).Read();
+            Assert.Equal(3, logAfterDelete.Count);
+            Assert.All(logAfterDelete, e => Assert.True(e.IsRestorable, $"log line for {e.FullPath} must be restorable"));
+
+            // 3. Undo restores every path (reverse order internally).
+            var undo = executor.Undo(run.Items);
+            Assert.All(undo.Items, i => Assert.Equal(CleanupItemStatus.Restored, i.Status));
+            Assert.Equal(101, new FileInfo(fileA).Length);
+            Assert.Equal(202, new FileInfo(fileB).Length);
+            Assert.True(Directory.Exists(dirToDelete));
+            Assert.Equal(303, new FileInfo(innerFile).Length);
+
+            // 4. The log now also carries the three restore lines.
+            var logAfterUndo = new ActionLog(logPath).Read();
+            Assert.Equal(6, logAfterUndo.Count);
+            Assert.Equal(3, logAfterUndo.Count(e => e.Method == ActionLogEntry.TrashMethod));
+            Assert.Equal(3, logAfterUndo.Count(e => e.Method == ActionLogEntry.RestoreMethod && e.Success));
+        }
+        finally
+        {
+            // Self-created temp dir only (AGENTS.md destructive-ops rule).
+            try
+            {
+                Directory.Delete(workDir, recursive: true);
+            }
+            catch
+            {
+                // Never fail the run on cleanup; the next run uses a fresh GUID.
+            }
+        }
+    }
+
+    [TrashFact]
+    public void Executor_NonexistentPath_Reports_RealError_NotGenericText()
+    {
+        var platform = PlatformServices.Instance;
+        Assert.True(platform.SupportsTrash, "the trash round-trip needs a platform with a trash layer");
+
+        var workDir = Path.Combine(
+            Path.GetTempPath(), $"ballast-trash-miss-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workDir);
+        try
+        {
+            var missing = Path.Combine(workDir, "does-not-exist.txt");
+            var entry = MakeEntry(missing, IsDirectory: false);
+            var logPath = Path.Combine(workDir, "actions.jsonl");
+            var executor = new CleanupExecutor(platform, platform, new ActionLog(logPath));
+
+            var run = executor.DeleteToTrash([entry]);
+            var item = Assert.Single(run.Items);
+            Assert.Equal(CleanupItemStatus.Failed, item.Status);
+            Assert.Null(item.TrashDestination);
+            Assert.NotNull(item.Error);
+            // The real HRESULT must surface (e.g. 0x80070002 for a missing path) —
+            // never the generic "Not recycled" text that masked slice 08's broken GUIDs.
+            Assert.DoesNotContain("Not recycled", item.Error, StringComparison.Ordinal);
+            Assert.Contains("0x", item.Error, StringComparison.Ordinal);
+
+            var log = new ActionLog(logPath).Read();
+            var logEntry = Assert.Single(log);
+            Assert.False(logEntry.Success);
+            Assert.False(logEntry.IsRestorable);
+            Assert.Equal(item.Error, logEntry.Error);
+        }
+        finally
+        {
+            // Self-created temp dir only (AGENTS.md destructive-ops rule).
+            try
+            {
+                Directory.Delete(workDir, recursive: true);
+            }
+            catch
+            {
+                // Never fail the run on cleanup; the next run uses a fresh GUID.
+            }
+        }
+    }
+
+    private static CleanupEntry MakeEntry(string fullPath, bool IsDirectory) => new(
+        fullPath,
+        IsDirectory,
+        1,
+        "integration",
+        "Trash round-trip fixture",
+        SuggestionRisk.Safe,
+        File.GetLastWriteTimeUtc(fullPath));
 }
