@@ -53,6 +53,12 @@ public interface IPlatformServices
     /// <summary>Lists the drives the user can pick as a scan target. Never throws.</summary>
     IReadOnlyList<DriveModel> GetDrives();
 
+    /// <summary>
+    /// Known quick-target folders for the Home screen (decision 47): Downloads, Documents,
+    /// Desktop and the user profile root. Only folders that exist are returned; never throws.
+    /// </summary>
+    IReadOnlyList<QuickTarget> GetQuickTargets();
+
     /// <summary>True when the OS provides a trash layer the delete chain can rely on.</summary>
     bool SupportsTrash { get; }
 
@@ -68,6 +74,9 @@ public interface IPlatformServices
     /// <summary>Restores one item from the trash by the destination recorded at move time. Best effort, never throws.</summary>
     RestoreResult RestoreFromTrash(string trashDestination);
 
-    /// <summary>Permanently deletes one path (explicit-confirm gate is the caller's responsibility).</summary>
-    PermanentDeleteResult PermanentDelete(string path);
+/// <summary>Permanently deletes one path (explicit-confirm gate is the caller's responsibility).</summary>
+PermanentDeleteResult PermanentDelete(string path);
 }
+
+/// <summary>One Home-screen quick target chip: friendly label plus the folder to scan.</summary>
+public sealed record QuickTarget(string Label, string Path);

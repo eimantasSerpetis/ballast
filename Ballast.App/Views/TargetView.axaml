@@ -2,38 +2,87 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="700" d:DesignHeight="450"
+             mc:Ignorable="d" d:DesignWidth="700" d:DesignHeight="500"
              x:Class="Ballast.App.Views.TargetView"
              x:DataType="vm:TargetViewModel"
              xmlns:vm="using:Ballast.App.ViewModels">
-  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="24" RowSpacing="12">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" Margin="24" RowSpacing="10">
     <TextBlock Text="Ballast" FontSize="28" FontWeight="SemiBold" />
     <TextBlock Grid.Row="1" Text="What do you want to scan?" FontSize="16" Opacity="0.8" />
 
-    <ScrollViewer Grid.Row="2">
-      <ListBox ItemsSource="{Binding Drives}"
-               SelectedItem="{Binding SelectedDrive, Mode=TwoWay}"
-               x:Name="DriveList">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:DriveRowViewModel">
-            <Grid ColumnDefinitions="*,Auto,220" ColumnSpacing="12" Margin="4">
-              <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontWeight="Medium" />
-              <TextBlock Grid.Column="1" Text="{Binding UsageText}" VerticalAlignment="Center"
-                         Opacity="0.75" TextAlignment="Right" />
-              <ProgressBar Grid.Column="2" Value="{Binding UsedFraction}" Maximum="1"
-                           Height="10" VerticalAlignment="Center" />
-            </Grid>
+    <!-- Quick targets: known folders that exist (decision 47); no chips render when none exist -->
+    <StackPanel Grid.Row="2" Orientation="Vertical" Spacing="4" IsVisible="{Binding QuickTargets.Count}">
+      <TextBlock Text="Quick targets" FontSize="12" Opacity="0.6" />
+      <ItemsControl ItemsSource="{Binding QuickTargets}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TargetChipViewModel">
+            <Button Content="{Binding Label}" Command="{Binding ScanCommand}"
+                    Margin="0,0,8,4" Padding="10,2" CornerRadius="10"
+                    ToolTip.Tip="{Binding Path}" />
           </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-    </ScrollViewer>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
 
-    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8">
+    <!-- Recent targets: max 5, newest first (decision 47) -->
+    <StackPanel Grid.Row="3" Orientation="Vertical" Spacing="4" IsVisible="{Binding Recents.Count}">
+      <TextBlock Text="Recent" FontSize="12" Opacity="0.6" />
+      <ItemsControl ItemsSource="{Binding Recents}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TargetChipViewModel">
+            <Button Content="{Binding Label}" Command="{Binding ScanCommand}"
+                    Margin="0,0,8,4" Padding="10,2" CornerRadius="10" Opacity="0.9"
+                    ToolTip.Tip="{Binding Path}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <!-- Drive cards: click selects, double-click/Enter scans (slice 15) -->
+    <ListBox Grid.Row="4" ItemsSource="{Binding Drives}"
+             SelectedItem="{Binding SelectedDrive, Mode=TwoWay}"
+             x:Name="DriveList" Background="Transparent" Margin="0,4">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:DriveRowViewModel">
+          <Grid ColumnDefinitions="Auto,*,Auto,220" ColumnSpacing="12" Margin="6">
+            <PathIcon Width="22" Height="22" VerticalAlignment="Center">
+              <PathIcon.Data>
+                <GeometryGroup>
+                  <RectangleGeometry Rect="2,5.5,16,9" RadiusX="1.5" RadiusY="1.5" />
+                  <EllipseGeometry Center="14.5,10" RadiusX="1.1" RadiusY="1.1" />
+                </GeometryGroup>
+              </PathIcon.Data>
+            </PathIcon>
+            <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center"
+                       FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="2" Text="{Binding UsageText}" VerticalAlignment="Center"
+                       Opacity="0.75" />
+            <ProgressBar Grid.Column="3" Value="{Binding UsedFraction}" Maximum="1"
+                         Height="10" VerticalAlignment="Center"
+                         Classes.usage-ok="{Binding IsUsageOk}"
+                         Classes.usage-warn="{Binding IsUsageWarn}"
+                         Classes.usage-full="{Binding IsUsageFull}" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <StackPanel Grid.Row="5" Orientation="Horizontal" Spacing="8">
       <Button Content="Browse for a folder…" Command="{Binding BrowseCommand}" />
       <TextBlock Text="{Binding TargetDisplay}" VerticalAlignment="Center" Opacity="0.8" />
     </StackPanel>
 
-    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+    <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right">
       <Button Content="Scan" Command="{Binding ScanCommand}" MinWidth="120"
               Classes="accent" IsDefault="True" />
     </StackPanel>

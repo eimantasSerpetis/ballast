@@ -108,6 +108,8 @@ public sealed class CleanupExecutorTests
 
         public IReadOnlyList<DriveModel> GetDrives() => [];
 
+        public IReadOnlyList<QuickTarget> GetQuickTargets() => [];
+
         public bool SupportsTrash => true;
 
         public TrashQuota? GetTrashQuota(string volumeRoot) => null;

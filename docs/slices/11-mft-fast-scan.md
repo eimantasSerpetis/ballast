@@ -5,7 +5,7 @@ Effort: high (post-MVP; Windows-only, low-level)
 An opt-in, admin-elevated fast scan mode that reads the NTFS MFT directly instead of enumerating directories — dramatically faster on large system drives.
 
 ## Depends on
-Slice 10 (packaging complete; core scanning + UI mature per owner request — decision 7).
+Slices 15–16 (UI rework — home/target screen, responsive shell, determinate full-volume progress; decision 50). The elevation toggle lands on the reworked home screen, and the MFT scanner must feed the same `ScanProgress` model — the UI's % will simply move faster (decision 45). Slice 10 (packaging) remains a precondition via that chain.
 
 ## Scope (in)
 - Windows-only `MftScanner` in `Ballast.Platform`: read MFT records via `DeviceIoControl` with `FSCTL_ENUM_USN_DATA` (approach to be verified via a technical spike against current Microsoft docs before coding; record findings in `decisions.md`)

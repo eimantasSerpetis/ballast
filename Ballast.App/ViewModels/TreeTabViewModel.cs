@@ -130,6 +130,31 @@ public sealed class TreeTabViewModel : ViewModelBase
 
     public ObservableCollection<BreadcrumbSegmentViewModel> Breadcrumb { get; } = [];
 
+    /// <summary>Index of the current folder within the breadcrumb (last position); -1 when empty.</summary>
+    public int CurrentChainIndex
+    {
+        get
+        {
+            var index = 0;
+            for (var node = _currentFolder; node?.Parent is not null; node = node.Parent)
+            {
+                index++;
+            }
+
+            return index;
+        }
+    }
+
+    /// <summary>
+    /// Compact-layout dropdown binding (decision 49): reading yields the current position,
+    /// writing navigates to that breadcrumb segment (ComboBox SelectedIndex TwoWay).
+    /// </summary>
+    public int SelectedBreadcrumbIndex
+    {
+        get => CurrentChainIndex;
+        set => NavigateToBreadcrumb(value);
+    }
+
     public TreeRowViewModel? SelectedRow
     {
         get => _selectedRow;
@@ -296,6 +321,10 @@ public sealed class TreeTabViewModel : ViewModelBase
         {
             Breadcrumb.Add(new BreadcrumbSegmentViewModel(this, chain[i].Name, i));
         }
+
+        // Keep the compact-layout dropdown (decision 49) in sync with the current position.
+        RaisePropertyChanged(nameof(CurrentChainIndex));
+        RaisePropertyChanged(nameof(SelectedBreadcrumbIndex));
     }
 
     internal static string FormatModified(DateTimeOffset modifiedUtc) =>

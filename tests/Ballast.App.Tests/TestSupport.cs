@@ -14,6 +14,12 @@ internal sealed class FakePlatformServices(params DriveModel[] drives) : IPlatfo
 {
     public IReadOnlyList<string> Protected { get; set; } = [];
 
+    /// <summary>Quick-target chips returned by <see cref="GetQuickTargets"/> (decision 47).</summary>
+    public List<QuickTarget> QuickTargets { get; set; } = [];
+
+    /// <summary>Mutable drive list so tests can simulate drives appearing/disappearing between scans.</summary>
+    public List<DriveModel> Drives { get; set; } = [.. drives];
+
     public Func<string, TrashQuota?>? QuotaForVolume { get; set; }
 
     /// <summary>Overrides the trash move result per path; default moves to a fake bin path.</summary>
@@ -29,7 +35,9 @@ internal sealed class FakePlatformServices(params DriveModel[] drives) : IPlatfo
 
     public List<string> PermanentDeletes { get; } = [];
 
-    public IReadOnlyList<DriveModel> GetDrives() => drives;
+    public IReadOnlyList<DriveModel> GetDrives() => Drives;
+
+    public IReadOnlyList<QuickTarget> GetQuickTargets() => QuickTargets;
 
     public bool SupportsTrash => true;
 

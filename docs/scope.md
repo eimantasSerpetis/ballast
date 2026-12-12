@@ -23,7 +23,7 @@
 
 ## Later (candidates, unordered)
 - Duplicate finder (size → partial hash → full hash)
-- Fast NTFS MFT scan (optional, admin mode) — **owner-requested: scheduled as a proper implementation slice after core scanning + UI are complete, not vague backlog**
+- Fast NTFS MFT scan (optional, admin mode) — **owner-requested: scheduled as a proper implementation slice (slice 11); executes after the UI-rework slices 15–18 and release v0.2.0 (decision 50)**
 - Scan snapshots and diff ("what grew since last week")
 - AI verification of suggestions; AI-originated suggestions
 - Custom user rules (import/export)

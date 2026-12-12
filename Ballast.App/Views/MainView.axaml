@@ -6,7 +6,8 @@
              x:Class="Ballast.App.Views.MainView"
              x:DataType="vm:MainViewModel"
              xmlns:vm="using:Ballast.App.ViewModels"
-             xmlns:views="using:Ballast.App.Views">
+             xmlns:views="using:Ballast.App.Views"
+             SizeChanged="OnSizeChanged">
   <UserControl.DataTemplates>
     <DataTemplate DataType="vm:TreeTabViewModel">
       <views:TreeTabView />
@@ -24,37 +25,61 @@
       <views:QueueTabView />
     </DataTemplate>
   </UserControl.DataTemplates>
-  <Grid RowDefinitions="Auto,Auto,*" Margin="0">
-    <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="16,12" ColumnSpacing="12">
-      <TextBlock Text="Ballast" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
-      <!-- Breadcrumb driven by the Tree tab; shared by later tabs from their slices on -->
-      <ItemsControl Grid.Column="1" ItemsSource="{Binding Tree.Breadcrumb}"
-                    VerticalAlignment="Center" IsVisible="{Binding HasTree}">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <StackPanel Orientation="Horizontal" Spacing="2" />
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:BreadcrumbSegmentViewModel">
-            <Button Content="{Binding Label}" Command="{Binding GoCommand}"
-                    Padding="6,0" MinHeight="24" Background="Transparent" BorderThickness="0"
-                    FontSize="14" Opacity="0.85" />
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <TextBlock Grid.Column="1" Text="{Binding BreadcrumbText}" FontSize="14"
-                 Opacity="0.75" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                 IsVisible="{Binding !HasTree}" />
-      <Button Grid.Column="2" Content="Re-scan" Command="{Binding ReScanCommand}"
-              VerticalAlignment="Center" Padding="10,2" />
-      <Button Grid.Column="3" CornerRadius="4" IsVisible="{Binding HasSkipped}"
-              Background="{DynamicResource SystemAccentColorDark1}" Padding="8,3"
-              Command="{Binding ToggleSkippedDetailsCommand}"
-              ToolTip.Tip="Show skipped items">
-        <TextBlock Text="{Binding SkippedText}" FontSize="12" />
-      </Button>
-    </Grid>
+  <Grid RowDefinitions="Auto,Auto,*">
+    <!-- Header line 1: scan summary (target — size · files · folders · duration) -->
+    <StackPanel Margin="16,10,16,6" Spacing="6">
+      <TextBlock Text="{Binding SummaryText}" FontSize="16" FontWeight="SemiBold"
+                 TextWrapping="Wrap" />
+
+      <!-- Header line 2: breadcrumb + [New scan] + [Re-scan] + skipped badge; wraps in compact windows -->
+      <WrapPanel VerticalAlignment="Center">
+        <Panel VerticalAlignment="Center" Margin="0,0,12,2">
+          <StackPanel IsVisible="{Binding HasTree}" Orientation="Horizontal">
+            <!-- Full breadcrumb: clickable segments (Tree-driven, decision 43) -->
+            <ItemsControl IsVisible="{Binding !IsCompactLayout}"
+                          ItemsSource="{Binding Tree.Breadcrumb}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="2" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:BreadcrumbSegmentViewModel">
+                  <Button Content="{Binding Label}" Command="{Binding GoCommand}"
+                          Padding="6,0" MinHeight="24" Background="Transparent" BorderThickness="0"
+                          FontSize="14" Opacity="0.85" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <!-- Compact breadcrumb: dropdown over the same chain (decision 49) -->
+            <ComboBox IsVisible="{Binding IsCompactLayout}"
+                      ItemsSource="{Binding Tree.Breadcrumb}"
+                      SelectedIndex="{Binding Tree.SelectedBreadcrumbIndex, Mode=TwoWay}"
+                      MinWidth="160" MinHeight="24">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:BreadcrumbSegmentViewModel">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <TextBlock Text="{Binding BreadcrumbText}" FontSize="14" Opacity="0.75"
+                     VerticalAlignment="Center" MaxWidth="420" TextTrimming="CharacterEllipsis"
+                     IsVisible="{Binding !HasTree}" />
+        </Panel>
+        <Button Content="New scan" Command="{Binding NewScanCommand}"
+                VerticalAlignment="Center" Padding="10,2" Margin="0,0,8,2" />
+        <Button Content="Re-scan" Command="{Binding ReScanCommand}"
+                VerticalAlignment="Center" Padding="10,2" Margin="0,0,8,2" />
+        <Button CornerRadius="4" IsVisible="{Binding HasSkipped}"
+                Background="{DynamicResource SystemAccentColorDark1}" Padding="8,3"
+                VerticalAlignment="Center" Margin="0,2,0,0"
+                Command="{Binding ToggleSkippedDetailsCommand}"
+                ToolTip.Tip="Show skipped items">
+          <TextBlock Text="{Binding SkippedText}" FontSize="12" />
+        </Button>
+      </WrapPanel>
+    </StackPanel>
 
     <!-- Expandable skipped-items details -->
     <Border Grid.Row="1" Margin="16,0,16,4" IsVisible="{Binding IsSkippedDetailsVisible}"
@@ -69,54 +94,90 @@
       </ListBox>
     </Border>
 
-    <Grid Grid.Row="2" ColumnDefinitions="220,*">
-      <Border BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
-              BorderThickness="0,0,1,0">
-        <ScrollViewer>
-          <StackPanel Margin="8" Spacing="8">
-            <TextBlock Text="Drives" FontWeight="SemiBold" Opacity="0.8" />
-            <ItemsControl ItemsSource="{Binding Drives}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:DriveRowViewModel">
-                  <StackPanel Spacing="2" Margin="0,2">
-                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding UsageText}" FontSize="11" Opacity="0.65" />
-                    <ProgressBar Value="{Binding UsedFraction}" Maximum="1" Height="4" />
-                  </StackPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Text="Scanned root" FontWeight="SemiBold" Opacity="0.8" Margin="0,8,0,0" />
-            <TextBlock Text="{Binding ScannedRoot}" TextTrimming="CharacterEllipsis" />
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
+      <!-- Full sidebar: selectable drives + revealed [Scan X:\] action (decision 46) -->
+      <Border IsVisible="{Binding ShowFullSidebar}"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+              BorderThickness="0,0,1,0" Width="220">
+        <Grid RowDefinitions="Auto,*,Auto,Auto">
+          <Button Content="«" Command="{Binding ToggleSidebarCommand}" HorizontalAlignment="Left"
+                  Padding="6,0" MinHeight="24" Margin="8,4,0,0"
+                  IsVisible="{Binding IsCompactLayout}"
+                  ToolTip.Tip="Collapse sidebar" />
+          <ListBox Grid.Row="1" ItemsSource="{Binding Drives}"
+                   SelectedItem="{Binding SelectedSidebarDrive, Mode=TwoWay}"
+                   Background="Transparent" Margin="8,4,4,4">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DriveRowViewModel">
+                <StackPanel Spacing="2" Margin="0,2">
+                  <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding UsageText}" FontSize="11" Opacity="0.65" />
+                  <ProgressBar Value="{Binding UsedFraction}" Maximum="1" Height="4"
+                               Classes.usage-ok="{Binding IsUsageOk}"
+                               Classes.usage-warn="{Binding IsUsageWarn}"
+                               Classes.usage-full="{Binding IsUsageFull}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Button Grid.Row="2" Content="{Binding SelectedSidebarDrive.RootPath, StringFormat='Scan {0}'}"
+                  Command="{Binding ScanSelectedDriveCommand}" MinWidth="110" HorizontalAlignment="Left"
+                  Margin="8,0,4,4" IsVisible="{Binding HasSelectedSidebarDrive}"
+                  Classes.accent="{Binding HasSelectedSidebarDrive}" />
+          <StackPanel Grid.Row="3" Margin="8,0,8,8" Spacing="2">
+            <TextBlock Text="{Binding ScannedRoot}" FontSize="11" Opacity="0.8"
+                       TextTrimming="CharacterEllipsis" />
             <TextBlock Text="{Binding StatsText}" FontSize="11" Opacity="0.65" TextWrapping="Wrap" />
           </StackPanel>
-        </ScrollViewer>
+        </Grid>
       </Border>
 
-      <!-- Tab content lands in slices 05-09; Tree since 05, Largest since 06, Suggestions since 07, Queue placeholder -->
-      <TabControl Grid.Column="1" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}" Margin="12,0,12,12">
-        <TabItem Header="Tree">
-          <Grid RowDefinitions="Auto,*">
-            <TextBlock Text="{Binding TreeFilterIndicatorText}" FontSize="12" Opacity="0.7"
-                       Margin="12,4,0,2"
-                       IsVisible="{Binding HasTreeFilters}"
-                       ToolTip.Tip="Filters applied on the Largest tab also narrow this read-only view" />
-            <ContentControl Grid.Row="1" Content="{Binding Tree}" />
-          </Grid>
-        </TabItem>
-        <TabItem Header="Treemap">
-          <ContentControl Content="{Binding Treemap}" />
-        </TabItem>
-        <TabItem Header="Largest">
-          <ContentControl Content="{Binding Largest}" />
-        </TabItem>
-        <TabItem Header="Suggestions">
-          <ContentControl Content="{Binding Suggestions}" />
-        </TabItem>
-        <TabItem Header="Queue">
-          <ContentControl Content="{Binding Queue}" />
-        </TabItem>
-      </TabControl>
+      <!-- Slim sidebar strip: drive letters + toggle (decision 49) -->
+      <Border IsVisible="{Binding ShowSlimSidebar}" Width="40"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+              BorderThickness="0,0,1,0">
+        <StackPanel Spacing="2" Margin="0,4">
+          <Button Content="»" Command="{Binding ToggleSidebarCommand}" HorizontalAlignment="Center"
+                  Padding="6,0" MinHeight="24" ToolTip.Tip="Expand sidebar" />
+          <ListBox ItemsSource="{Binding Drives}"
+                   SelectedItem="{Binding SelectedSidebarDrive, Mode=TwoWay}"
+                   Background="Transparent" Padding="0">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DriveRowViewModel">
+                <TextBlock Text="{Binding ShortLabel}" FontWeight="Medium"
+                           HorizontalAlignment="Center" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Vertical" Spacing="2" />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+          </ListBox>
+        </StackPanel>
+      </Border>
+
+      <!-- Main content: scrollable tab strip + active tab (decision 49) -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="12,0,12,8">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <ListBox ItemsSource="{Binding Tabs}"
+                   SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
+                   Background="Transparent" Padding="0">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="4" />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+          </ListBox>
+        </ScrollViewer>
+        <TextBlock Grid.Row="1" Text="{Binding TreeFilterIndicatorText}" FontSize="12" Opacity="0.7"
+                   Margin="0,4,0,2"
+                   IsVisible="{Binding HasTreeFilters}"
+                   ToolTip.Tip="Filters applied on the Largest tab also narrow this read-only view" />
+        <ContentControl Grid.Row="2" Content="{Binding SelectedTabContent}"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch" />
+      </Grid>
     </Grid>
   </Grid>
 </UserControl>

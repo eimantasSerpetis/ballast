@@ -1,4 +1,3 @@
-using System.IO;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -23,7 +22,8 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var settings = LoadSettings();
+            var store = new SettingsStore(BallastPaths.SettingsPath);
+            var settings = LoadSettings(store);
             ApplyThemeOverride(settings.Theme);
             Window? mainWindow = null;
             var shell = new ShellViewModel(
@@ -59,6 +59,28 @@ public partial class App : Application
                     {
                         // No explorer (e.g. headless) — ignore.
                     }
+                },
+                protectedPaths: PlatformServices.Instance,
+                actionLogPath: BallastPaths.ActionLogPath,
+                quickTargets: PlatformServices.Instance.GetQuickTargets(),
+                recentTargets: settings.RecentTargets,
+                saveRecents: recents =>
+                {
+                    // Recent-target persistence (decision 47) must never block or crash a scan.
+                    try
+                    {
+                        var current = store.Load();
+                        foreach (var path in recents.AsEnumerable().Reverse())
+                        {
+                            current = current.WithRecentTarget(path);
+                        }
+
+                        store.Save(current);
+                    }
+                    catch
+                    {
+                        // ignore — settings persistence is best effort
+                    }
                 });
 
             mainWindow = new MainWindow(shell);
@@ -68,13 +90,8 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static AppSettings LoadSettings()
+    private static AppSettings LoadSettings(SettingsStore store)
     {
-        var path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Ballast",
-            "settings.json");
-        var store = new SettingsStore(path);
         var settings = store.Load();
         try
         {

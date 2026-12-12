@@ -59,4 +59,75 @@ public class SettingsStoreTests : IDisposable
 
         Assert.Equal(AppSettings.Default, store.Load());
     }
+
+    [Fact]
+    public void SaveThenLoad_RoundTrips_RecentTargets()
+    {
+        var store = CreateStore();
+        var settings = AppSettings.Default
+            .WithRecentTarget(@"C:\a")
+            .WithRecentTarget(@"C:\b");
+
+        store.Save(settings);
+
+        var loaded = store.Load();
+        Assert.Equal([@"C:\b", @"C:\a"], loaded.RecentTargets);
+    }
+}
+
+/// <summary>Recent targets (decision 47): dedupe on add, newest first, max 5.</summary>
+public class AppSettingsRecentTargetsTests
+{
+    [Fact]
+    public void Add_PutsNewestFirst()
+    {
+        var settings = AppSettings.Default
+            .WithRecentTarget(@"C:\a")
+            .WithRecentTarget(@"C:\b");
+
+        Assert.Equal([@"C:\b", @"C:\a"], settings.RecentTargets);
+    }
+
+    [Fact]
+    public void Add_ExistingPath_MovesToFront_NoDuplicate()
+    {
+        var settings = AppSettings.Default
+            .WithRecentTarget(@"C:\a")
+            .WithRecentTarget(@"C:\b")
+            .WithRecentTarget(@"C:\a");
+
+        Assert.Equal([@"C:\a", @"C:\b"], settings.RecentTargets);
+    }
+
+    [Fact]
+    public void Add_IsCaseInsensitive_OnPaths()
+    {
+        var settings = AppSettings.Default
+            .WithRecentTarget(@"C:\Users")
+            .WithRecentTarget(@"c:\USERS");
+
+        Assert.Equal([@"c:\USERS"], settings.RecentTargets);
+    }
+
+    [Fact]
+    public void Add_NeverExceedsFive_OldestDropsOff()
+    {
+        var settings = AppSettings.Default;
+        for (var i = 1; i <= 7; i++)
+        {
+            settings = settings.WithRecentTarget(@"C:\d" + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        Assert.Equal(
+            [@"C:\d7", @"C:\d6", @"C:\d5", @"C:\d4", @"C:\d3"],
+            settings.RecentTargets);
+    }
+
+    [Fact]
+    public void Add_BlankPath_IsIgnored()
+    {
+        var settings = AppSettings.Default.WithRecentTarget("   ");
+
+        Assert.Equal(AppSettings.Default, settings);
+    }
 }

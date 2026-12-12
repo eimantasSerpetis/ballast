@@ -58,6 +58,46 @@ public sealed class PlatformServices : IPlatformServices, IProtectedPathSource
 
     public bool SupportsTrash => OperatingSystem.IsWindows();
 
+    public IReadOnlyList<QuickTarget> GetQuickTargets()
+    {
+        var targets = new List<QuickTarget>();
+        try
+        {
+            var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+            // Downloads has no simple SpecialFolder mapping; the default location under the
+            // profile covers standard setups. The exist-check keeps non-default setups clean.
+            var downloads = Path.Combine(profile, "Downloads");
+            if (profile.Length > 0 && Directory.Exists(downloads))
+            {
+                targets.Add(new QuickTarget("Downloads", downloads));
+            }
+
+            var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            if (Directory.Exists(documents))
+            {
+                targets.Add(new QuickTarget("Documents", documents));
+            }
+
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            if (Directory.Exists(desktop))
+            {
+                targets.Add(new QuickTarget("Desktop", desktop));
+            }
+
+            if (profile.Length > 0 && Directory.Exists(profile))
+            {
+                targets.Add(new QuickTarget("Profile", profile));
+            }
+        }
+        catch
+        {
+            // Known-folder resolution failed; return whatever was collected (possibly none).
+        }
+
+        return targets;
+    }
+
     public TrashQuota? GetTrashQuota(string volumeRoot)
     {
         if (!OperatingSystem.IsWindows())

@@ -1,104 +1,97 @@
 # UI Design
 
 ## Screen flow
-`Target → Scan progress → Main window`. Single window app; no wizards.
+`Home (target) → Scan progress → Main window`. Single window, no wizards. [New scan] in the main window returns to Home (decision 50).
 
-## Screen 1 — Scan target (also the app's empty state)
+## Screen 1 — Home / target (also the app's empty state)
 ```
-+-----------------------------------------------------+
-| Ballast                                       [gear] |
-| What do you want to scan?                           |
-|                                                     |
-| ( ) [========= C:\ System   412 GB / 931 GB =====] |
-| ( ) [==== D:\ Media     1.1 TB / 4 TB ===========]  |
-| ( ) [=== E:\ Backup     88 GB / 250 GB ==========]  |
-|                                                     |
-| [ Browse for a folder... ]                           |
-|                                                     |
-| [ Scan ]   (enabled when a target is chosen)        |
-+-----------------------------------------------------+
++----------------------------------------------------------------+
+| Ballast                                                        |
+| What do you want to scan?                                      |
+|                                                                |
+| Quick targets: [Downloads] [Documents] [Desktop] [C:\Users\me] |
+| Recent: [C:\] [D:\Media] [C:\Users\me\Downloads]  (max 5)      |
+|                                                                |
+| Drives                                                         |
+| +------------------------------------------------------------+ |
+| | (icon) C:\ Windows   412 GB used / 931 GB   [=== 44% ===]   | |
+| +------------------------------------------------------------+ |
+| | (icon) D:\ Media     1.1 TB / 4 TB          [===== 28% ==]  | |
+| +------------------------------------------------------------+ |
+|                                                                |
+| [ Browse for a folder… ]                      [ Scan ]        |
++----------------------------------------------------------------+
 ```
-- Drive rows: letter+label, used/total, usage bar (click = select). No admin needed.
+- Drive cards: usage bar colored by threshold — green <70%, amber 70–90%, red ≥90% (decision 48). Single click selects; double-click/Enter scans immediately; [Scan] stays as the primary button.
+- Quick targets: known folders, rendered only when they exist (decision 47). Recents deduped, max 5, newest first, persisted in settings.
+- Every element selects, scans, or informs — no dead space.
 
 ## Screen 2 — Scan progress
 ```
-+-----------------------------------------------------+
-| Scanning C:\                                 [Cancel]|
-| ~~~~~~~ animated bar (no fake %) ~~~~~~~~~~~        |
-| 128,450 files   84.2 GB   00:41 elapsed             |
-| 3,120 files/s   ETA ~2 min (once stable)            |
-| current: C:\Users\me\AppData\Local\Temp\...          |
-| 12 items skipped (no access)   [details]            |
-+-----------------------------------------------------+
++--------------------------------------------------+
+| Scanning C:\                          [Cancel]   |
+| [███████████████░░░░░░░░]  47%   ~3 min left     |
+| 312,450 files · 84.2 GB · 00:41 · 7,400 files/s  |
+| current: C:\Users\me\AppData\Local\…             |
+| ⚠ 12 items skipped (no access)       [details]  |
++--------------------------------------------------+
 ```
-- Cancel is immediate; partial results are kept for the scanned portion (decision 18).
-- Skipped-item count always visible; scan never fails wholesale on per-dir errors.
+- Full-volume scans: determinate % = bytes scanned ÷ volume used-space, capped at 99% until the final snapshot, then 100 (decision 45).
+- Folder scans / unknown denominator: indeterminate bar + the same honest counters (decision 18 remainder).
+- Cancel keeps partial results (decision 18); skipped count always visible.
 
 ## Screen 3 — Main window
 ```
-+-----------------------------------------------------------------+
-| Ballast  breadcrumb: [C:\] > [Users] > [me]   [search] [gear]    |
-| +---------+ +-------------------------------------------------+ |
-| | Sidebar | | [Tree] [Treemap] [Largest] [Suggestions] [Queue]| |
-| | Drives  | |-------------------------------------------------|  |
-| | C: 412G | |                                                 | |
-| | D: 1.1T | |              active tab content                 | |
-| | E: 88G  | |                                                 | |
-| |---------| |                                                 | |
-| | Scanned | |                                                 | |
-| | root    | |                                                 | |
-| +---------+ +-------------------------------------------------+ |
-+-----------------------------------------------------------------+
++--------------------------------------------------------------------+
+| C:\ — 412 GB · 128,450 files · 11,204 folders · scanned in 0:42    |
+| ▾ C:\ > Users > me              [New scan] [Re-scan]  ⚠ 12 skipped  |
++--------------------------------------------------------------------+
+| Drives            | [Tree][Treemap][Largest][Suggestions 3.2G][Queue 7] |
+| ( ) C: 412 GB     |                                                 |
+| (•) D: 1.1 TB     |              active tab                          |
+|     [Scan D:\]    |                                                 |
+| Scanned root …    |                                                 |
++--------------------------------------------------------------------+
 ```
-- Sidebar switches scan targets; breadcrumb shared by Tree and Treemap tabs.
-- Skipped-items notice persists as a subtle badge; [re-scan] in header.
+- Header line 1 = scan summary (target, size, file/dir counts, duration). Line 2 = breadcrumb + actions + skipped badge.
+- Sidebar drives: **two-click flow** (decision 46) — click selects and reveals [Scan \<drive\>]; queue-guard confirmation only when the queue holds pending entries; the queue survives every scan.
+- Tab headers carry live badges: Suggestions (count · reclaimable total), Queue (count).
+- Skipped-items badge persists; details expandable.
 
-### Tree tab (text equivalent of the treemap — a11y fallback)
-- Virtualized tree/list sorted by size desc. Columns: name, size, % of parent, files, modified. Drill by click.
+### Tree tab
+- Flat virtualized list (unchanged); rows add an extension-category color dot. Columns: name, size, % of parent, files, modified. Drill by click.
 
 ### Treemap tab
-- Squarified tiles; color = extension category (docs / media / code / archives / executables / other) with a legend; folders = darker tile borders.
-- Tiles below ~8×8 px collapse into an "other" tile.
-- Interactions: hover = tooltip (name, size, % of parent); click = zoom into folder; breadcrumb = back up; right-click = Open in Explorer / Copy path / Suggest cleanup for this folder; keyboard: arrows navigate tiles, Enter zooms.
-- Custom control drawn via DrawingContext; only visible tiles rendered.
+- Squarified tiles, color = extension category, legend. Folder tile outlines **1px** (thinner than slice 09); focus outline stays 2px. Tiles below ~8×8px collapse into "other".
+- Tooltip: name, size, % of parent, category. Click zooms, breadcrumb backs up, right-click menu, arrows + Enter keyboard nav.
 
 ### Largest tab
-- Top-100 files and top-50 folders tables; filter chips: extension, size ≥, age ≥ (MVP filters).
+- Top-100 files / top-50 folders; filter chips; category color chip per row; double-click/Enter locates.
 
 ### Suggestions tab
-```
-+-----------------------------------------------------------------+
-| Rule: Old installers in Downloads            [review]  (12) 3.2G |
-|   [ ] installer-2024-01.msi   890 MB   why: matched *.msi >30d   |
-|   [ ] setup_old.exe           1.2 GB   ...                      |
-|-----------------------------------------------------------------|
-| Rule: Windows temp files                      [safe]  (340) 1.8G|
-|   [ ] (340 files)                                             |
-|   ...                                                            |
-| [ Select all safe ]                selected: 0 items, 0 B      |
-| [ Add selected to queue ]                                        |
-+-----------------------------------------------------------------+
-```
-- Grouped by rule; risk badge per group (safe=green, review=amber, risky=red + inline warning text).
-- Everything unchecked by default; "Select all safe" checks only `safe` (decision 12).
+- Grouped by rule; risk badges safe=green, review=amber, risky=red + inline warnings; everything unchecked by default (decision 12); group totals + per-item "why" lines.
 
 ### Queue tab + cleanup flow
-1. Selected items listed (path, size, rule, risk); totals shown.
-2. [Review & delete] → confirmation dialog: item count, total size, per-risk breakdown.
-   - Oversized-for-bin items shown in a distinct "will be **permanently** deleted" section requiring a separate explicit checkbox+confirm.
-3. Deletion progress with per-item results (ok / failed: reason).
-4. Done summary: "Freed X GB", [Undo last action] (per-entry best-effort restore), [Open action log].
-5. Undo: per-entry restore; `permanent` entries disabled with "not restorable" tooltip.
+- Unchanged flow (review → quota-aware permanent gate → delete with per-item results → log → best-effort undo). Totals + per-risk breakdown always visible.
+
+## Responsive rules (decision 49)
+- Window minimum 560×400.
+- Below ~800px width: sidebar collapses to a slim strip (drive letters + toggle); tab strip scrolls horizontally; header wraps to two rows.
+- Breadcrumb collapses to a dropdown ("… > me") when it can't fit.
+- Avalonia has no breakpoints: simple Bounds-driven visibility toggles in XAML; testable behavior lives in VMs.
 
 ## States
-- Empty scan / empty folder: "Nothing to show here."
+- Empty folder: "This folder is empty."
+- No suggestions: "No cleanup suggestions for this scan — nothing matched the rules."
+- Empty queue: "Nothing queued yet. Add items from the Suggestions tab."
 - Access errors: badge + expandable details; never a dead end.
-- AI verification (post-MVP): per-suggestion [Verify] button; result renders as advisory line ("AI: keep — looks like active project (low confidence)").
+- AI verification (post-MVP): per-suggestion [Verify]; advisory line ("AI: keep — looks like active project (low confidence)").
 
 ## Visual style
-- Fluent 2 (Avalonia 12 built-in), follows system theme, override in settings (decision 17).
-- Density: data-first, compact rows; sizes in human units (GB/MB) with tooltips for exact bytes.
+- Fluent 2 (Avalonia 12 built-in), follows system theme (decision 17).
+- Color carries data (decision 48): usage thresholds green/amber/red, risk badges, category colors from TreemapPalette. Color is never the only signal — text labels accompany it.
+- Icons: inline vector PathIcons, no packages.
+- Density: data-first compact rows; human size units with exact-byte tooltips.
 
 ## Accessibility (decision 19)
-- Full keyboard navigation; all controls labeled for screen readers; theme contrast only.
-- Tree tab is the canonical text equivalent of the treemap; no exhaustive a11y audit in MVP.
+- Standard Fluent keyboard nav, labeled controls, theme contrast. Tree tab remains the text equivalent of the treemap.

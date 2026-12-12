@@ -1,4 +1,5 @@
 using Ballast.App.ViewModels;
+using Ballast.Core.Cleanup;
 using Ballast.Core.Platform;
 using Ballast.Core.Scanning;
 
@@ -144,5 +145,97 @@ public class ShellViewModelTests
         progress.CancelCommand.Execute(null);
 
         WaitUntil(() => shell.CurrentPage is TargetViewModel);
+    }
+
+    [Fact]
+    public void EveryStartedScan_LandsInRecents_NewestFirst()
+    {
+        var shell = CreateShell([TestDrive], (_, _, _) => ScanResultFactory.Create("C:\\", 5, 2, 0));
+
+        shell.StartScan("C:\\first");
+        shell.StartScan("C:\\second");
+
+        Assert.Equal(
+            ["C:\\second", "C:\\first"],
+            shell.Target.Recents.Select(c => c.Path));
+    }
+
+    [Fact]
+    public void DriveList_RefreshesAfterAScan_DrivesAddedAndRemoved()
+    {
+        var services = new FakePlatformServices(TestDrive);
+        var shell = new ShellViewModel(
+            services,
+            (_, _, _) => ScanResultFactory.Create("C:\\", 5, 2, 0),
+            new ImmediateDispatcher(),
+            () => Task.FromResult<string?>(null));
+
+        shell.StartScan("C:\\");
+        WaitUntil(() => shell.CurrentPage is MainViewModel);
+        var firstMain = Assert.IsType<MainViewModel>(shell.CurrentPage);
+        Assert.Single(firstMain.Drives, d => d.RootPath == "C:\\");
+
+        // The drive landscape changes between scans: C:\ vanishes, D:\ and E:\ appear.
+        services.Drives =
+        [
+            new DriveModel("D:\\", "Data", 1_000_000_000, 500_000_000),
+            new DriveModel("E:\\", "Backup", 2_000_000_000, 1_500_000_000),
+        ];
+
+        firstMain.ReScanCommand!.Execute(null);
+        WaitUntil(() => shell.CurrentPage is MainViewModel && !ReferenceEquals(shell.CurrentPage, firstMain));
+
+        var secondMain = Assert.IsType<MainViewModel>(shell.CurrentPage);
+        Assert.Equal(
+            ["D:\\", "E:\\"],
+            secondMain.Drives.Select(d => d.RootPath));
+        Assert.Equal(
+            ["D:\\", "E:\\"],
+            shell.Target.Drives.Select(d => d.RootPath));
+    }
+
+    [Fact]
+    public void CleanupQueue_SurvivesARescan()
+    {
+        var services = new FakePlatformServices(TestDrive);
+        var shell = new ShellViewModel(
+            services,
+            (_, _, _) => ScanResultFactory.Create("C:\\", 5, 2, 0),
+            new ImmediateDispatcher(),
+            () => Task.FromResult<string?>(null));
+
+        shell.StartScan("C:\\");
+        WaitUntil(() => shell.CurrentPage is MainViewModel);
+        var firstMain = Assert.IsType<MainViewModel>(shell.CurrentPage);
+        shell.Queue.AddEntries(
+        [
+            new CleanupEntry(@"C:\root\a.tmp", false, 10, "rule", "desc", Ballast.Core.Rules.SuggestionRisk.Safe),
+        ]);
+        Assert.True(shell.Queue.HasEntries);
+
+        firstMain.ReScanCommand!.Execute(null);
+        WaitUntil(() => shell.CurrentPage is MainViewModel && !ReferenceEquals(shell.CurrentPage, firstMain));
+
+        var secondMain = Assert.IsType<MainViewModel>(shell.CurrentPage);
+        Assert.NotNull(secondMain.Queue);
+        Assert.Same(shell.Queue, secondMain.Queue);
+        Assert.True(shell.Queue.HasEntries);
+        Assert.Equal([@"C:\root\a.tmp"], shell.Queue.Entries.Select(e => e.Entry.FullPath));
+    }
+
+    [Fact]
+    public void GoHome_ReturnsToTarget_AndRecordsTheAbandonedTarget()
+    {
+        var shell = CreateShell([TestDrive], (_, _, _) => ScanResultFactory.Create("C:\\", 5, 2, 0));
+
+        shell.StartScan("C:\\");
+        WaitUntil(() => shell.CurrentPage is MainViewModel);
+        var main = Assert.IsType<MainViewModel>(shell.CurrentPage);
+
+        Assert.NotNull(main.NewScanCommand);
+        main.NewScanCommand!.Execute(null);
+
+        Assert.Same(shell.Target, shell.CurrentPage);
+        Assert.Contains("C:\\", shell.Target.Recents.Select(c => c.Path));
     }
 }

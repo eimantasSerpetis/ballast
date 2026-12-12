@@ -6,5 +6,16 @@
 
     <Application.Styles>
         <Fluent2Theme />
+        <!-- Drive usage-bar thresholds (decision 48): green <70%, amber 70–90%, red ≥90%.
+             Applied via Classes.usage-* bound to DriveRowViewModel threshold booleans. -->
+        <Style Selector="ProgressBar.usage-ok /template/ Border#PART_Indicator">
+            <Setter Property="Background" Value="#3FB950" />
+        </Style>
+        <Style Selector="ProgressBar.usage-warn /template/ Border#PART_Indicator">
+            <Setter Property="Background" Value="#D29922" />
+        </Style>
+        <Style Selector="ProgressBar.usage-full /template/ Border#PART_Indicator">
+            <Setter Property="Background" Value="#F85149" />
+        </Style>
     </Application.Styles>
 </Application>
