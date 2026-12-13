@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, formatBytes, formatCount, type ChildrenDto, type NodeDto } from './api';
+
+/**
+ * Lazy tree (docs/ui-design.md tree tab): expanding a folder loads exactly one
+ * level via GET /api/tree/children; the browser never receives the whole tree.
+ * Breadcrumb navigation; simple scroll windowing keeps large folders smooth.
+ */
+export default function TreeView(props: { root: string; onHome: () => void }) {
+  const { root, onHome } = props;
+  const [levels, setLevels] = useState<Record<string, ChildrenDto | 'loading' | 'error'>>({});
+  const [expanded, setExpanded] = useState<Set<string>>(new Set(['']));
+  const [current, setCurrent] = useState('');
+
+  const loadLevel = useCallback((path: string) => {
+    setLevels((prev) => {
+      if (prev[path] !== undefined) return prev;
+      return { ...prev, [path]: 'loading' };
+    });
+    api
+      .children(path)
+      .then((level) => setLevels((prev) => ({ ...prev, [path]: level })))
+      .catch(() => setLevels((prev) => ({ ...prev, [path]: 'error' })));
+  }, []);
+
+  useEffect(() => loadLevel(''), [loadLevel]);
+
+  const toggle = (node: NodeDto) => {
+    setCurrent(node.path);
+    loadLevel(node.path);
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(node.path)) {
+        next.delete(node.path);
+      } else {
+        next.add(node.path);
+      }
+      return next;
+    });
+  };
+
+  // Breadcrumb: [scan root] + segments of the current path below it.
+  const crumbs = useMemo(() => {
+    const parts: Array<{ label: string; path: string }> = [{ label: root, path: '' }];
+    const lowerRoot = root.toLowerCase() + '\\';
+    const rel = current.toLowerCase().startsWith(lowerRoot)
+      ? current.slice(root.length).replace(/^[\\/]+/, '')
+      : current.replace(/^[\\/]+/, '');
+    if (rel.length > 0) {
+      let acc = '';
+      for (const segment of rel.split(/[\\/]/)) {
+        acc = acc.length === 0 ? segment : `${acc}\\${segment}`;
+        parts.push({ label: segment, path: currentOfSegment(parts[0].label, acc) });
+      }
+    }
+    return parts;
+  }, [root, current]);
+
+  const navigate = (path: string) => {
+    setCurrent(path);
+    loadLevel(path);
+    // Keep the tree focused on the chosen folder: expand it + its ancestors only.
+    const keep = new Set<string>(['']);
+    for (const crumb of crumbs) {
+      keep.add(crumb.path);
+      if (crumb.path === path) break;
+    }
+    loadLevelsAlong(keep);
+    setExpanded(keep);
+  };
+
+  const loadLevelsAlong = (paths: Set<string>) => {
+    for (const p of paths) loadLevel(p);
+  };
+
+  // Flatten expanded nodes into windowed rows.
+  const rows = useMemo(() => {
+    const acc: Array<{ node: NodeDto; depth: number; isOpen: boolean }> = [];
+    const walk = (path: string, depth: number) => {
+      const level = levels[path];
+      if (typeof level !== 'object') return;
+      for (const child of level.children) {
+        const isOpen = child.isDirectory && expanded.has(child.path);
+        acc.push({ node: child, depth, isOpen });
+        if (isOpen) walk(child.path, depth + 1);
+      }
+    };
+    walk('', 0);
+    return acc;
+  }, [levels, expanded]);
+
+  // Simple scroll windowing: render only the rows intersecting the viewport (+overscan).
+  const ROW_H = 26;
+  const OVERSCAN = 10;
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewHeight, setViewHeight] = useState(480);
+  useEffect(() => {
+    const measure = () => {
+      if (listRef.current) setViewHeight(listRef.current.clientHeight);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  const start = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
+  const end = Math.min(rows.length, Math.ceil((scrollTop + viewHeight) / ROW_H) + OVERSCAN);
+  const visible = rows.slice(start, end);
+
+  const rootLevel = levels[''];
+  const isObj = (l: ChildrenDto | 'loading' | 'error' | undefined): l is ChildrenDto =>
+    typeof l === 'object';
+
+  return (
+    <main className="tree">
+      <div className="tree-head">
+        <button className="primary" onClick={onHome}>New scan</button>
+        <nav className="crumbs" aria-label="Breadcrumb">
+          {crumbs.map((c, i) => (
+            <span key={`${c.path}|${i}`}>
+              {i > 0 && <span className="crumb-sep"> &gt; </span>}
+              <button className="crumb" onClick={() => navigate(c.path)} disabled={c.path === current}>
+                {c.label}
+              </button>
+            </span>
+          ))}
+        </nav>
+      </div>
+
+      {isObj(rootLevel) && (
+        <p className="tree-summary">
+          {formatBytes(rootLevel.totalSize)}
+          {` · ${formatCount(rootLevel.children.length)} items at this level`}
+          {!rootLevel.isComplete && ' · incomplete (errors during scan)'}
+        </p>
+      )}
+
+      <div
+        className="tree-list"
+        ref={listRef}
+        onScroll={(e) => setScrollTop((e.target as HTMLDivElement).scrollTop)}
+      >
+        <div style={{ height: rows.length * ROW_H, position: 'relative' }}>
+          <div style={{ position: 'absolute', top: start * ROW_H, left: 0, right: 0 }}>
+            {visible.map(({ node, depth, isOpen }, i) => (
+              <div
+                key={`${node.path}|${i}`}
+                className={`row ${node.isDirectory ? 'dir' : 'file'}`}
+                style={{ height: ROW_H, paddingLeft: depth * 18 }}
+                onClick={() => node.isDirectory && toggle(node)}
+              >
+                <span className="row-name">
+                  {node.isDirectory ? (isOpen ? '▾ ' : '▸ ') : '  '}
+                  {node.name}
+                  {levels[node.path] === 'loading' ? ' …' : ''}
+                </span>
+                {node.isReparsePoint && <span className="badge link">link</span>}
+                {node.hasErrors && <span className="badge warn">⚠</span>}
+                <span className="row-size">{formatBytes(node.isDirectory ? node.totalSize : node.fileSize)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {rows.length === 0 && (
+          <p className="empty">
+            {rootLevel === 'error' ? 'Could not load the scan result.' :
+             rootLevel === 'loading' ? 'Loading…' :
+             'This folder is empty.'}
+          </p>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function currentOfSegment(rootLabel: string, relative: string): string {
+  return relative.length === 0 ? rootLabel : `${rootLabel}\\${relative}`;
+}

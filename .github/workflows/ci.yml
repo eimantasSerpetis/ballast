@@ -16,6 +16,21 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # Slice 19: build the React prototype UI. Kept separate from the dotnet steps,
+      # which must stay Node-free (decision 51: dotnet build never invokes npm).
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build web UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
       - name: Build
         run: dotnet build
 

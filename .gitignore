@@ -13,3 +13,7 @@ TestResults/
 # Kilo live state (config .kilo/agent/*.md and .kilo/kilo.jsonc ARE committed)
 .kilo/worktrees/
 .kilo/agent-manager.json
+
+# Web UI (React prototype)
+web/node_modules/
+web/dist/

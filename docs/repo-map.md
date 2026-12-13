@@ -9,9 +9,12 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `Ballast.Ai` — placeholder for AI verification (post-MVP; currently empty)
 - `Ballast.Cli` — headless CLI over Core (scan, filters, suggestions)
 - `Ballast.App` — Avalonia UI (MVVM, hand-rolled base classes)
+- `Ballast.WebApi` — ASP.NET Core minimal API for the React prototype (loopback-only, read-only)
+- `web/` — React + TypeScript + Vite prototype UI (built to `web/dist`, served by Ballast.WebApi)
 - `tests/Ballast.Core.Tests` — unit tests for Core (fake filesystem)
 - `tests/Ballast.App.Tests` — unit tests for App view models
 - `tests/Ballast.IntegrationTests` — real-drive read-only tests gated on `BALLAST_TEST_REALPATH`, plus the destructive-safe trash round trip (`TrashRoundTripTests.cs`, platform-level + executor-level + real-error assertion) gated on `BALLAST_TEST_TRASH` (on in CI)
+- `tests/Ballast.WebApi.Tests` — unit tests for the WebApi service layer (fake filesystem)
 
 ## Key interfaces & contracts
 
@@ -76,10 +79,26 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `Views/TargetView.axaml`, `Views/ProgressView.axaml` — target selection (cards + chips), progress views
 - `Views/TreeTabView.axaml`, `Views/LargestTabView.axaml`, `Views/SuggestionsTabView.axaml`, `Views/QueueTabView.axaml`, `Views/TreemapTabView.axaml` — tab views
 
+### Ballast.WebApi
+- `Program.cs` — loopback-only Kestrel on 127.0.0.1:5155; endpoints GET /api/targets, POST /api/scan (409 while running), GET /api/scan/progress (SSE, events "progress"/"done"), POST /api/scan/cancel, GET /api/tree/children (404 unknown, 409 while scanning); serves `web/dist` when present and prints the URL
+- `Dtos.cs` — hand-written DTOs (decision 51, no codegen)
+- `TargetsService.cs` — Home payload: drives with ok/warn/full usage levels, quick targets, persisted recents
+- `ScanHost.cs` — single-scan lifecycle: TryStart→409, Cancel, SSE snapshots via `ScanProgressEstimator`, terminal summary, `LastResult` tree
+- `TreeService.cs` — lazy one-level children, size-desc + ordinal tie-break, absolute-path lookup against the scan root (decision 52)
+
+### web/
+- `src/App.tsx` — state machine home → progress → tree ([New scan] returns Home)
+- `src/api.ts` — typed fetch helpers + DTO interfaces + formatters
+- `src/HomeView.tsx` — drive cards with threshold-colored usage bars, quick-target/recents chips, [Scan]
+- `src/ProgressView.tsx` — EventSource SSE progress, honest counters, determinate % only for drive roots, cancel
+- `src/TreeView.tsx` — lazy expand via /api/tree/children, breadcrumb navigation, simple scroll windowing
+- `src/index.css` — plain CSS styling (no component library)
+
 ## Tests
 
 - `tests/Ballast.Core.Tests` → covers Ballast.Core; `FakeFileSystem.cs` is the in-memory FS helper; `CleanupQueueBuilderTests`/`TrashQuotaEvaluatorTests`/`ActionLogTests` (+ `CleanupExecutorTests` in `ActionLogTests.cs`) cover the cleanup chain; `SquarifiedLayoutTests`/`TreemapBuilderTests`/`ExtensionCategoryTests` cover the treemap layout; `TreemapPerfTests` is the 200k-node timing guard
 - `tests/Ballast.App.Tests` → covers App view models; `TestSupport.cs` holds shared helpers (`FakePlatformServices` scriptable fake, `ImmediateDispatcher`, `TreeFake`); `QueueTabViewModelTests.cs` covers review/undo/log flow; `TreemapTabViewModelTests.cs` covers treemap zoom/breadcrumb/IsEmpty; `TargetViewModelTests.cs` covers quick targets/recents/double-click scan; `MainViewModelTests.cs` covers the queue guard, tab strip, summary text, compact toggles; `ShellViewModelTests.cs` covers recents recording, drive refresh, queue survival, `GoHome`
+- `tests/Ballast.WebApi.Tests` → covers the WebApi service layer (`TargetsServiceTests`, `ScanHostTests`, `TreeServiceTests` with the `FakeFs` in-memory filesystem): targets assembly, scan lifecycle 409/cancel/summary, children sorting + path lookup + reparse flags
 - `tests/Ballast.IntegrationTests` → real-drive, read-only; skipped unless `BALLAST_TEST_REALPATH` is set; `TrashRoundTripTests.cs` (platform-level round trip, executor-level queue round trip with undo, and a nonexistent-path real-error test — all destructive-safe on self-created temp dirs) is a separate opt-in gated on `BALLAST_TEST_TRASH`
 
 ## Build/config files
@@ -90,7 +109,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `global.json` — SDK 10.0.404 pin
 - `.gitattributes` — LF line-ending policy
 - `.editorconfig` — code style
-- `.github/workflows/ci.yml` — CI (build + test)
+- `.github/workflows/ci.yml` — CI (web UI build via setup-node, then dotnet build + test)
 - `.github/workflows/release.yml` — tag-triggered release: publishes self-contained single-file exes per RID (win-x64 smoke-tested, linux-x64/osx-arm64/osx-x64 compile-only), zips one exe per RID, creates a GitHub release with auto notes
 - `Ballast.App/Properties/PublishProfiles/*.pubxml` — per-RID publish profiles (win-x64, linux-x64, osx-arm64, osx-x64); single-file/self-contained settings live in `Ballast.App.csproj`
 
@@ -113,12 +132,13 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - Trash round trip (no GUI, self-created temp dirs only): `$env:BALLAST_TEST_TRASH="1"; dotnet test tests/Ballast.IntegrationTests`
 - Run CLI: `dotnet run --project Ballast.Cli`
 - Run app: `dotnet run --project Ballast.App`
+- Run web prototype: `cd web; npm install; npm run build; cd ..; dotnet run --project Ballast.WebApi` → http://127.0.0.1:5155 (UI build optional; `dotnet build` stays Node-free)
 - Publish (local check): `dotnet publish Ballast.App -c Release -r win-x64` → single exe at `Ballast.App/bin/Release/net10.0/win-x64/publish/Ballast.App.exe`; smoke: `<exe> --smoke-scan <dir>` (exit 0 ok)
 - Release: push a `v*` tag → `.github/workflows/release.yml` publishes zips to a GitHub release
 
 ## Current state
 
-- Done: slices 00–10, 13, 14, 15. Next: slice 16 (progress & visual polish) → 17 (owner verification gate) → 18 (release v0.2.0). Slice 11 (MFT scan) follows the release (decision 50).
+- Done: slices 00–10, 13, 14, 15, 19. Slice 19 delivered the React UI prototype (decision 51): `web/` React+TS app and `Ballast.WebApi` loopback read-only API (targets, scan lifecycle with SSE progress, lazy tree, recents persistence). Next: owner records the GO/NO-GO verdict in `docs/decisions.md`; then 16→17→18 on Avalonia (NO-GO) or re-sliced React cutover (GO). Slice 11 (MFT scan) follows the release (decision 50).
 - Slice 15 delivered the UI rework: Home screen quick-target chips + persisted recents (decisions #46/#47), double-click/Enter drive-card scan, main-window sidebar two-click scan flow with a queue guard (queue survives every rescan), scan-summary header ([New scan]/[Re-scan] + breadcrumb), responsive shell (560×400 min, compact sidebar strip + breadcrumb dropdown below 800px, scrollable tab strip).
 - Slice 10 delivered packaging: untrimmed self-contained single-file per RID (trimming failed, decision 44), tag-triggered release workflow with win-x64 smoke test (launch + fixture scan + no-writes-beside-exe), README download/run instructions, and the `--smoke-scan` headless arg on the App exe.
 - Slice 09 delivered the treemap: pure squarified layout + tile builder in Core, custom-rendered `TreemapControl` in App, category legend/colors, tooltip, click/Enter zoom, arrow-key navigation, right-click menu, and a 200k-node perf guard test. Navigation is shared with the Tree tab via a MainViewModel relay (decision #43) — the treemap has no breadcrumb of its own; the header breadcrumb (Tree-driven) repoints it.

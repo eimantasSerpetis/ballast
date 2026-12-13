@@ -1,6 +1,8 @@
 # Slice 16: UI rework — progress & visual polish
 Effort: medium (progress logic is VM-level and unit-testable; the rest is styling)
 
+> **FROZEN — decision 51.** Do not start this slice until the slice-19 React prototype verdict is recorded in `docs/decisions.md`. On GO, this slice is rewritten for the React cutover; on NO-GO, it runs as-is.
+
 ## Goal
 Determinate progress for full-volume scans (decision 45), a restyled progress screen, data-colored UI (threshold bars, category dots, risk badges, tab badges), inline icons, thinner treemap borders, and actionable empty states.
 
