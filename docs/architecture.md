@@ -36,6 +36,12 @@
 ## UI responsiveness
 - Scan runs on background workers; UI consumes `IProgress`; no blocking of the UI thread; cancel always honored promptly.
 
+## WebApi design (React cutover backend, decisions 51/58)
+- **Scan sessions**: `ScanSessionStore` keeps all session metadata for the host lifetime but retains only the last 3 completed `SizeNode` trees in memory (oldest evicted — a large scan is tens of MB); one active scan at a time, second start → 409. Scans are addressed by `scanId` everywhere (`/api/scan/{id}/progress`, `/api/scan/{id}/cancel`, `/api/tree/children?scanId=`).
+- **Scan history**: `HistoryStore` appends metadata (path, startedUtc, durationMs, status, files, folders, bytes) to `%LOCALAPPDATA%\Ballast\history.json` at completion and cancel — never trees (full-tree persistence is gated on measured size, slice 26). Newest first, cap 100, corrupt-file tolerant.
+- **Explorer**: `GET /api/explorer/list?path=` is one non-recursive enumeration over `IFileSystem` (never the `Scanner`): rows + direct-child quick stats from that same enumeration. Locked (access-denied) child folders are probed exactly one read deep and surfaced as `accessDenied` stub rows — visible, no details; a locked target returns `accessDenied: true` with empty rows. Unknown paths → 404; nothing ever 500s. Enumeration aborts on client disconnect.
+- Safety: the API is loopback-only and read-only; destructive endpoints arrive in slices 23–24 behind the session-confirm header transport (Brief §6).
+
 ## Known limitations (accepted)
 - NTFS hardlinks double-counted (backlog).
 - Cloud placeholder (OneDrive) sizes not interpreted (out of MVP).

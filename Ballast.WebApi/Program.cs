@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Ballast.Core.FileSystem;
 using Ballast.Core.Scanning;
 using Ballast.Core.Settings;
 using Ballast.Platform;
@@ -18,6 +19,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, port));
 
 var store = new SettingsStore(BallastPaths.SettingsPath);
+var history = new HistoryStore(BallastPaths.HistoryPath);
 var scanHost = new ScanHost(
     (path, progress, cancellationToken) => Scanner.Scan(
         RealFileSystem.Instance,
@@ -36,11 +38,27 @@ var scanHost = new ScanHost(
         {
             // settings persistence must never break a scan
         }
+    },
+    onFinished: session =>
+    {
+        // Scan history (decision 58): metadata only, appended at completion and cancel.
+        if (session.Status is ScanStatus.Completed or ScanStatus.Cancelled)
+        {
+            history.Append(new HistoryEntry(
+                session.Target,
+                session.StartedUtc,
+                (long)session.Duration.TotalMilliseconds,
+                session.Status.ToString().ToLowerInvariant(),
+                session.Files,
+                session.Folders,
+                session.Bytes));
+        }
     });
 
 builder.Services.AddSingleton(scanHost);
-builder.Services.AddSingleton(new TargetsService(PlatformServices.Instance, store));
-builder.Services.AddSingleton(new TreeService(() => scanHost.LastResult));
+builder.Services.AddSingleton(new TargetsService(PlatformServices.Instance, store, history));
+builder.Services.AddSingleton(new TreeService());
+builder.Services.AddSingleton(new ExplorerService(RealFileSystem.Instance));
 
 var app = builder.Build();
 
@@ -77,56 +95,93 @@ app.MapPost("/api/scan", (Dtos.StartScanRequest request, ScanHost host) =>
         return Results.BadRequest(new { error = "path is required" });
     }
 
-    return host.TryStart(request.Path)
-        ? Results.Accepted()
-        : Results.Conflict(new { error = "a scan is already running" });
+    var session = host.TryStart(request.Path);
+    return session is null
+        ? Results.Conflict(new { error = "a scan is already running" })
+        : Results.Json(new Dtos.StartScanResponseDto(session.Id), statusCode: StatusCodes.Status202Accepted);
 });
 
-app.MapGet("/api/scan/progress", (ScanHost host, CancellationToken requestAborted) =>
-    TypedResults.ServerSentEvents(StreamProgress(host, requestAborted)));
+app.MapGet("/api/scan/{id}/progress", (string id, ScanHost host, CancellationToken requestAborted) =>
+    host.Get(id) is null
+        ? Results.NotFound(new { error = "unknown scan id" })
+        : TypedResults.ServerSentEvents(StreamProgress(host, id, requestAborted)));
 
-app.MapPost("/api/scan/cancel", (ScanHost host) =>
+app.MapPost("/api/scan/{id}/cancel", (string id, ScanHost host) =>
 {
-    host.Cancel();
-    return Results.NoContent();
-});
-
-app.MapGet("/api/tree/children", (string? path, TreeService tree, ScanHost host) =>
-{
-    if (host.Status == ScanStatus.Running)
+    if (host.Get(id) is null)
     {
-        return Results.Conflict(new { error = "a scan is running" });
+        return Results.NotFound(new { error = "unknown scan id" });
     }
 
-    var level = tree.GetChildren(path ?? string.Empty);
+    return host.Cancel(id)
+        ? Results.NoContent()
+        : Results.Conflict(new { error = "scan is not running" });
+});
+
+app.MapGet("/api/tree/children", (string? scanId, string? path, ScanHost host, TreeService tree) =>
+{
+    if (string.IsNullOrWhiteSpace(scanId))
+    {
+        return Results.BadRequest(new { error = "scanId is required" });
+    }
+
+    var session = host.Get(scanId);
+    if (session is null)
+    {
+        return Results.NotFound(new { error = "unknown scan id" });
+    }
+
+    if (session.IsRunning)
+    {
+        return Results.Conflict(new { error = "that scan is still running" });
+    }
+
+    var level = tree.GetChildren(session.Result, path ?? string.Empty);
     return level is null
-        ? Results.NotFound(new { error = "no scan result or unknown path" })
+        ? Results.NotFound(new { error = "unknown path or evicted tree" })
         : Results.Json(level);
 });
 
-async IAsyncEnumerable<SseItem<string>> StreamProgress(ScanHost host, [EnumeratorCancellation] CancellationToken ct)
+app.MapGet("/api/explorer/list", (string? path, ExplorerService explorer, CancellationToken requestAborted) =>
+{
+    if (string.IsNullOrWhiteSpace(path))
+    {
+        return Results.BadRequest(new { error = "path is required" });
+    }
+
+    try
+    {
+        var listing = explorer.List(path, requestAborted);
+        return listing is null
+            ? Results.NotFound(new { error = "unknown path" })
+            : Results.Json(listing);
+    }
+    catch (OperationCanceledException)
+    {
+        // Client disconnected mid-enumeration: stop quietly.
+        return Results.StatusCode(StatusCodes.Status408RequestTimeout);
+    }
+});
+
+async IAsyncEnumerable<SseItem<string>> StreamProgress(ScanHost host, string id, [EnumeratorCancellation] CancellationToken ct)
 {
     while (true)
     {
-        var snapshot = host.GetSnapshot();
-        var running = snapshot.Status is "running" or "idle";
-        if (snapshot.Status != "idle")
+        var snapshot = host.GetSnapshot(id);
+        if (snapshot.Status == "running")
         {
             yield return new SseItem<string>(JsonSerializer.Serialize(snapshot, jsonOptions), "progress");
+            await Task.Delay(250, ct);
+            continue;
         }
 
-        if (!running)
+        var summary = host.GetSummary(id);
+        if (summary is not null)
         {
-            var summary = host.GetSummary();
-            if (summary is not null)
-            {
-                yield return new SseItem<string>(JsonSerializer.Serialize(summary, jsonOptions), "done");
-            }
-
-            yield break;
+            yield return new SseItem<string>(JsonSerializer.Serialize(summary, jsonOptions), "done");
         }
 
-        await Task.Delay(250, ct);
+        yield break;
     }
 }
 

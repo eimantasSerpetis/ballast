@@ -3,171 +3,199 @@ using Ballast.Core.Scanning;
 
 namespace Ballast.WebApi;
 
-public enum ScanStatus
-{
-    Idle,
-    Running,
-    Completed,
-    Cancelled,
-    Failed,
-}
-
 /// <summary>Blocking scan delegate, as the App shell uses it (Platform provides the real one).</summary>
 public delegate ScanResult ScanRunner(string path, IProgress<ScanProgress> progress, CancellationToken cancellationToken);
 
 /// <summary>
-/// Single-scan lifecycle for the prototype API: one scan at a time (second start is refused —
-/// the endpoint maps that to 409), live counter snapshots for the SSE stream, a terminal
-/// summary, and the resulting in-memory tree for the lazy tree endpoint. Read-only: this
-/// class never touches the filesystem itself; all deletion/safety logic stays out of scope.
+/// Executes scans into <see cref="ScanSession"/>s held by a <see cref="ScanSessionStore"/>:
+/// one scan at a time, live counter snapshots per session id for the SSE stream, a terminal
+/// summary, and callbacks for recent-target recording and history persistence. Read-only:
+/// this class never touches the filesystem itself; all deletion/safety logic stays out of scope.
 /// </summary>
-public sealed class ScanHost(ScanRunner runner, Action<string>? recordRecent = null)
+public sealed class ScanHost(
+    ScanRunner runner,
+    Action<string>? recordRecent = null,
+    Action<ScanSession>? onFinished = null)
 {
     private readonly object _gate = new();
+    private readonly ScanSessionStore _store = new();
     private readonly ScanProgressEstimator _estimator = new();
-    private readonly Stopwatch _stopwatch = new();
+    private readonly Dictionary<string, LiveState> _live = [];
 
-    private ScanStatus _status = ScanStatus.Idle;
-    private string? _rootPath;
-    private CancellationTokenSource? _cts;
-    private ScanProgress? _lastProgress;
-    private ThroughputEstimate _estimate;
-    private ScanResult? _result;
-    private Dtos.ScanSummaryDto? _summary;
+    private sealed class LiveState
+    {
+        public required Stopwatch Stopwatch;
+        public required CancellationTokenSource Cts;
+        public ScanProgress? LastProgress;
+        public ThroughputEstimate Estimate;
+    }
 
-    public ScanStatus Status { get { lock (_gate) { return _status; } } }
+    public ScanSessionStore Store => _store;
 
-    /// <summary>Tree of the last finished scan, or null when none has completed yet.</summary>
-    public ScanResult? LastResult { get { lock (_gate) { return _result; } } }
-
-    /// <summary>Starts a scan; false when another scan is still running (HTTP 409).</summary>
-    public bool TryStart(string path)
+    /// <summary>Starts a scan and returns its session; null when another scan is still running
+    /// (HTTP 409) or the path is blank (HTTP 400).</summary>
+    public ScanSession? TryStart(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            return false;
+            return null;
         }
 
-        CancellationTokenSource cts;
+        ScanSession session;
+        var live = new LiveState
+        {
+            Stopwatch = Stopwatch.StartNew(),
+            Cts = new CancellationTokenSource(),
+        };
         lock (_gate)
         {
-            if (_status == ScanStatus.Running)
+            // Atomic with other TryStart calls: at most one active scan ever exists.
+            if (_store.GetActive() is not null)
             {
-                return false;
+                return null;
             }
 
-            cts = new CancellationTokenSource();
-            _cts = cts;
-            _status = ScanStatus.Running;
-            _rootPath = path;
-            _lastProgress = null;
-            _estimate = default;
-            _result = null;
-            _summary = null;
-            _stopwatch.Restart();
+            session = _store.Add(path);
+            _live[session.Id] = live;
         }
 
         recordRecent?.Invoke(path);
 
-        Task.Run(() => Run(path, cts.Token));
-        return true;
+        Task.Run(() => Run(session, live));
+        return session;
     }
 
-    public void Cancel()
+    public ScanSession? Get(string id) => _store.Get(id);
+
+    /// <summary>Cancels the named session; false when it is unknown or not running.</summary>
+    public bool Cancel(string id)
     {
         lock (_gate)
         {
-            _cts?.Cancel();
+            var session = _store.Get(id);
+            if (session is null || !session.IsRunning || !_live.ContainsKey(id))
+            {
+                return false;
+            }
+
+            _live[id].Cts.Cancel();
+            return true;
         }
     }
 
-    /// <summary>Current state for the SSE stream and polling clients.</summary>
-    public Dtos.ProgressDto GetSnapshot()
+    /// <summary>Current state of one session for the SSE stream and polling clients.</summary>
+    public Dtos.ProgressDto GetSnapshot(string id)
     {
+        var session = _store.Get(id);
+        if (session is null)
+        {
+            // Unreachable via the endpoints (they 404 first); kept as a safe fallback.
+            return new Dtos.ProgressDto("unknown", null, 0, 0, 0, 0, 0, null, 0, null, null, null);
+        }
+
         lock (_gate)
         {
-            var p = _lastProgress;
-            var elapsed = _stopwatch.Elapsed.TotalSeconds;
+            var live = _live.TryGetValue(id, out var l) ? l : null;
+            var p = live?.LastProgress;
+            var elapsed = live?.Stopwatch.Elapsed.TotalSeconds ?? session.Duration.TotalSeconds;
             return new Dtos.ProgressDto(
-                Status: _status.ToString().ToLowerInvariant(),
-                RootPath: _rootPath,
-                Files: p?.Files ?? 0,
-                Bytes: p?.Bytes ?? 0,
-                DirectoriesDiscovered: p?.DirectoriesDiscovered ?? 0,
-                DirectoriesPending: p?.DirectoriesPending ?? 0,
-                Errors: p?.Errors ?? 0,
-                CurrentDirectory: _status == ScanStatus.Running ? p?.CurrentDirectory : null,
+                Status: session.Status.ToString().ToLowerInvariant(),
+                RootPath: session.Target,
+                Files: session.IsRunning ? p?.Files ?? 0 : session.Files,
+                Bytes: session.IsRunning ? p?.Bytes ?? 0 : session.Bytes,
+                DirectoriesDiscovered: session.IsRunning ? p?.DirectoriesDiscovered ?? 0 : session.Folders,
+                DirectoriesPending: session.IsRunning ? p?.DirectoriesPending ?? 0 : 0,
+                Errors: session.IsRunning ? p?.Errors ?? 0 : 0,
+                CurrentDirectory: session.IsRunning ? p?.CurrentDirectory : null,
                 ElapsedSeconds: elapsed,
-                FilesPerSecond: _estimate.FilesPerSecond,
-                BytesPerSecond: _estimate.BytesPerSecond,
-                EtaSeconds: _estimate.RoughEta is { } eta ? eta.TotalSeconds : null);
+                FilesPerSecond: live?.Estimate.FilesPerSecond,
+                BytesPerSecond: live?.Estimate.BytesPerSecond,
+                EtaSeconds: live?.Estimate.RoughEta is { } eta ? eta.TotalSeconds : null);
         }
     }
 
-    public Dtos.ScanSummaryDto? GetSummary()
+    /// <summary>Terminal summary of one session, or null while running/unknown.</summary>
+    public Dtos.ScanSummaryDto? GetSummary(string id)
     {
-        lock (_gate)
+        var session = _store.Get(id);
+        if (session is null || session.IsRunning)
         {
-            return _summary;
+            return null;
         }
+
+        var stats = session.Result?.Statistics;
+        return new Dtos.ScanSummaryDto(
+            Status: session.Status.ToString().ToLowerInvariant(),
+            RootPath: session.Target,
+            Files: session.Files,
+            Directories: session.Folders,
+            ReparsePoints: stats?.ReparsePoints ?? 0,
+            Errors: stats?.Errors ?? 0,
+            TotalBytes: session.Bytes,
+            ElapsedSeconds: session.Duration.TotalSeconds,
+            ErrorMessage: session.ErrorMessage);
     }
 
-    private void Run(string path, CancellationToken cancellationToken)
+    private void Run(ScanSession session, LiveState live)
     {
         ScanResult result;
         try
         {
-            var progress = new Progress<ScanProgress>(OnProgress);
-            result = runner(path, progress, cancellationToken);
+            var progress = new Progress<ScanProgress>(p => OnProgress(session.Id, p));
+            result = runner(session.Target, progress, live.Cts.Token);
         }
         catch (Exception ex)
         {
             // The scanner itself never throws by contract; keep the API alive regardless.
-            lock (_gate)
-            {
-                _status = ScanStatus.Failed;
-                _summary = new Dtos.ScanSummaryDto(
-                    Status: "failed",
-                    RootPath: path,
-                    Files: 0, Directories: 0, ReparsePoints: 0, Errors: 0, TotalBytes: 0,
-                    ElapsedSeconds: _stopwatch.Elapsed.TotalSeconds,
-                    ErrorMessage: ex.Message);
-                _stopwatch.Reset();
-            }
-
+            Finish(session, live, ScanStatus.Failed, result: null, errorMessage: ex.Message);
             return;
         }
 
-        lock (_gate)
-        {
-            _result = result;
-            _status = result.Cancelled ? ScanStatus.Cancelled : ScanStatus.Completed;
-            _summary = new Dtos.ScanSummaryDto(
-                Status: result.Cancelled ? "cancelled" : "completed",
-                RootPath: path,
-                Files: result.Statistics.Files,
-                Directories: result.Statistics.Directories,
-                ReparsePoints: result.Statistics.ReparsePoints,
-                Errors: result.Statistics.Errors,
-                TotalBytes: result.Root.TotalSize,
-                ElapsedSeconds: _stopwatch.Elapsed.TotalSeconds,
-                ErrorMessage: null);
-            _stopwatch.Reset();
-        }
+        var status = result.Cancelled ? ScanStatus.Cancelled : ScanStatus.Completed;
+        Finish(session, live, status, result, errorMessage: null);
     }
 
-    private void OnProgress(ScanProgress progress)
+    private void Finish(ScanSession session, LiveState live, ScanStatus status, ScanResult? result, string? errorMessage)
+    {
+        var stats = result?.Statistics;
+        TimeSpan duration;
+        lock (_gate)
+        {
+            duration = live.Stopwatch.Elapsed;
+            live.Stopwatch.Stop();
+            _live.Remove(session.Id);
+        }
+
+        _store.Finish(
+            session,
+            status,
+            duration,
+            files: stats?.Files ?? 0,
+            folders: stats?.Directories ?? 0,
+            bytes: result?.Root.TotalSize ?? 0,
+            result: status == ScanStatus.Failed ? null : result,
+            errorMessage: errorMessage);
+
+        onFinished?.Invoke(session);
+    }
+
+    private void OnProgress(string id, ScanProgress progress)
     {
         lock (_gate)
         {
-            _lastProgress = progress;
-            _estimate = _estimator.Update(new ScanSample(
+            if (!_live.TryGetValue(id, out var live))
+            {
+                return;
+            }
+
+            live.LastProgress = progress;
+            live.Estimate = _estimator.Update(new ScanSample(
                 progress.Files,
                 progress.Bytes,
                 progress.DirectoriesDiscovered,
                 progress.DirectoriesPending,
                 progress.Errors,
-                _stopwatch.Elapsed));
+                live.Stopwatch.Elapsed));
         }
     }
 }

@@ -80,11 +80,14 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `Views/TreeTabView.axaml`, `Views/LargestTabView.axaml`, `Views/SuggestionsTabView.axaml`, `Views/QueueTabView.axaml`, `Views/TreemapTabView.axaml` — tab views
 
 ### Ballast.WebApi
-- `Program.cs` — loopback-only Kestrel on 127.0.0.1:5155; endpoints GET /api/targets, POST /api/scan (409 while running), GET /api/scan/progress (SSE, events "progress"/"done"), POST /api/scan/cancel, GET /api/tree/children (404 unknown, 409 while scanning); serves `web/dist` when present and prints the URL
+- `Program.cs` — loopback-only Kestrel on 127.0.0.1:5155; endpoints GET /api/targets (drives + quick targets + recents + history), POST /api/scan → 202 `{scanId}` (409 while running), GET /api/scan/{id}/progress (SSE, events "progress"/"done"), POST /api/scan/{id}/cancel (404 unknown id, 409 not running), GET /api/tree/children?scanId=&path= (404 unknown, 409 while that scan runs), GET /api/explorer/list?path= (404 unknown); serves `web/dist` when present and prints the URL
 - `Dtos.cs` — hand-written DTOs (decision 51, no codegen)
-- `TargetsService.cs` — Home payload: drives with ok/warn/full usage levels, quick targets, persisted recents
-- `ScanHost.cs` — single-scan lifecycle: TryStart→409, Cancel, SSE snapshots via `ScanProgressEstimator`, terminal summary, `LastResult` tree
-- `TreeService.cs` — lazy one-level children, size-desc + ordinal tie-break, absolute-path lookup against the scan root (decision 52)
+- `TargetsService.cs` — Home payload: drives with ok/warn/full usage levels, quick targets, persisted recents, scan-history rows
+- `ScanSession.cs` — `ScanSession` (id, target, status, startedUtc, duration, files/folders/bytes, result tree ref) + `ScanSessionStore` (thread-safe registry, one active scan, last 3 completed trees retained, oldest evicted)
+- `ScanHost.cs` — executes scans into sessions: TryStart→session (409 when busy), Cancel per id, SSE snapshots via `ScanProgressEstimator`, terminal summary, `onFinished` hook (history/recents)
+- `HistoryStore.cs` — scan-history metadata (`%LOCALAPPDATA%\Ballast\history.json`, newest first, cap 100, corrupt-tolerant; decision 58)
+- `ExplorerService.cs` — arbitrary-path listing over `IFileSystem`: one non-recursive enumeration + direct-child quick stats, locked child folders probed one read deep → `accessDenied` stub rows, reparse rows flagged, aborts on client disconnect
+- `TreeService.cs` — lazy one-level children of a session's tree, size-desc + ordinal tie-break, absolute-path lookup against the scan root (decision 52)
 
 ### web/
 - `src/App.tsx` — state machine home → progress → tree ([New scan] returns Home)
@@ -98,7 +101,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 
 - `tests/Ballast.Core.Tests` → covers Ballast.Core; `FakeFileSystem.cs` is the in-memory FS helper; `CleanupQueueBuilderTests`/`TrashQuotaEvaluatorTests`/`ActionLogTests` (+ `CleanupExecutorTests` in `ActionLogTests.cs`) cover the cleanup chain; `SquarifiedLayoutTests`/`TreemapBuilderTests`/`ExtensionCategoryTests` cover the treemap layout; `TreemapPerfTests` is the 200k-node timing guard
 - `tests/Ballast.App.Tests` → covers App view models; `TestSupport.cs` holds shared helpers (`FakePlatformServices` scriptable fake, `ImmediateDispatcher`, `TreeFake`); `QueueTabViewModelTests.cs` covers review/undo/log flow; `TreemapTabViewModelTests.cs` covers treemap zoom/breadcrumb/IsEmpty; `TargetViewModelTests.cs` covers quick targets/recents/double-click scan; `MainViewModelTests.cs` covers the queue guard, tab strip, summary text, compact toggles; `ShellViewModelTests.cs` covers recents recording, drive refresh, queue survival, `GoHome`
-- `tests/Ballast.WebApi.Tests` → covers the WebApi service layer (`TargetsServiceTests`, `ScanHostTests`, `TreeServiceTests` with the `FakeFs` in-memory filesystem): targets assembly, scan lifecycle 409/cancel/summary, children sorting + path lookup + reparse flags
+- `tests/Ballast.WebApi.Tests` → covers the WebApi service layer (`TargetsServiceTests`, `ScanHostTests`, `TreeServiceTests`, `HistoryStoreTests`, `ExplorerServiceTests` with the `FakeFs` in-memory filesystem): targets assembly incl. history rows, session lifecycle (start/409/cancel/complete/404) + 3-tree retention eviction + finished hook, history persistence round trip + 100-cap + corrupt-file tolerance, children sorting + path lookup + per-session scoping + reparse flags, explorer listing + quick stats + access-denied stubs + disconnect abort
 - `tests/Ballast.IntegrationTests` → real-drive, read-only; skipped unless `BALLAST_TEST_REALPATH` is set; `TrashRoundTripTests.cs` (platform-level round trip, executor-level queue round trip with undo, and a nonexistent-path real-error test — all destructive-safe on self-created temp dirs) is a separate opt-in gated on `BALLAST_TEST_TRASH`
 
 ## Build/config files
@@ -133,6 +136,6 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 
 ## Current state
 
-- Done: slices 00–10, 13, 14, 15, 19 (React UI prototype).
+- Done: slices 00–10, 13, 14, 15, 19, 20 (scan sessions + history + explorer API).
 - Next: React cutover slices 20–28 (decisions 57/58); Avalonia slices 16–18 cancelled (tombstoned). Start with slice 20. Slice 11 (MFT scan) follows v0.2.0 (slice 28).
 - Per-slice delivery details live in the slice files' Done notes — not here. Commands live in `AGENTS.md` — not here.

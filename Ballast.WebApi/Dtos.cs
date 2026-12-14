@@ -21,9 +21,22 @@ public static class Dtos
     public sealed record TargetsDto(
         IReadOnlyList<DriveDto> Drives,
         IReadOnlyList<QuickTargetDto> QuickTargets,
-        IReadOnlyList<string> RecentTargets);
+        IReadOnlyList<string> RecentTargets,
+        IReadOnlyList<HistoryEntryDto> History);
+
+    /// <summary>One persisted scan-history row (decision 58): metadata only, newest first.</summary>
+    public sealed record HistoryEntryDto(
+        string Path,
+        DateTimeOffset StartedUtc,
+        long DurationMs,
+        string Status,
+        long Files,
+        long Folders,
+        long Bytes);
 
     public sealed record StartScanRequest(string Path);
+
+    public sealed record StartScanResponseDto(string ScanId);
 
     /// <summary>Live progress snapshot (decision 18: honest counters; ETA only when the estimator deems it meaningful).</summary>
     public sealed record ProgressDto(
@@ -66,4 +79,27 @@ public static class Dtos
 
     /// <summary>One folder level; children are size-sorted descending (ordinal name tie-break).</summary>
     public sealed record ChildrenDto(string Path, long TotalSize, bool IsComplete, IReadOnlyList<NodeDto> Children);
+
+    /// <summary>One row of an arbitrary-path explorer listing (decision 58). Access-denied
+    /// directories appear as stub rows: visible, but with no details (size/modified zeroed).</summary>
+    public sealed record ExplorerRowDto(
+        string Name,
+        string Path,
+        bool IsDir,
+        long Size,
+        DateTimeOffset ModifiedUtc,
+        bool IsReparsePoint,
+        bool AccessDenied);
+
+    /// <summary>Non-recursive quick stats of one folder: direct children only, one enumeration.</summary>
+    public sealed record ExplorerStatsDto(long FileCount, long FolderCount, long TotalSize);
+
+    /// <summary>Explorer listing of one folder. <see cref="AccessDenied"/> at folder level means
+    /// the folder itself could not be read (rows empty, stats zero) — never an HTTP 500.</summary>
+    public sealed record ExplorerListDto(
+        string Path,
+        string Name,
+        bool AccessDenied,
+        ExplorerStatsDto Stats,
+        IReadOnlyList<ExplorerRowDto> Rows);
 }

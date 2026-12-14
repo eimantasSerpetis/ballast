@@ -3,7 +3,11 @@ using Ballast.WebApi;
 
 namespace Ballast.WebApi.Tests;
 
-/// <summary>Scan lifecycle of the service layer: start, double-start refusal (409), cancel, recent recording.</summary>
+/// <summary>
+/// Session lifecycle of the service layer: start → id, double-start refusal (409),
+/// cancel, completion summary, unknown-id 404s, finished callback (history hook),
+/// and the 3-tree retention eviction.
+/// </summary>
 public sealed class ScanHostTests
 {
     private static ScanResult CompletedResult(string rootPath, bool cancelled = false)
@@ -22,34 +26,39 @@ public sealed class ScanHostTests
         };
     }
 
-    private static void WaitUntil(Func<ScanStatus> status, ScanStatus target)
+    private static void WaitUntil(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (status() != target && DateTime.UtcNow < deadline)
+        while (!condition() && DateTime.UtcNow < deadline)
         {
             Thread.Sleep(10);
         }
 
-        Assert.Equal(target, status());
+        Assert.True(condition());
     }
 
     [Fact]
-    public void Start_Completes_RecordsRecent_BuildsSummary()
+    public void Start_ReturnsSession_Completes_RecordsRecent_FiresFinished()
     {
         var recents = new List<string>();
-        var host = new ScanHost((_, _, _) => CompletedResult("C:\\data"), recents.Add);
+        var finished = new List<ScanSession>();
+        var host = new ScanHost((_, _, _) => CompletedResult("C:\\data"), recents.Add, finished.Add);
 
-        Assert.True(host.TryStart("C:\\data"));
-        Assert.Equal(ScanStatus.Running, host.Status);
-        WaitUntil(() => host.Status, ScanStatus.Completed);
+        var session = host.TryStart("C:\\data");
+        Assert.NotNull(session);
+        Assert.NotEqual(string.Empty, session.Id);
+        // The fast runner may complete before we even look, so Running is not asserted here.
+        WaitUntil(() => host.Get(session.Id)!.Status == ScanStatus.Completed);
 
         Assert.Equal(["C:\\data"], recents);
-        var summary = host.GetSummary();
-        Assert.NotNull(summary);
-        Assert.Equal("completed", summary.Status);
-        Assert.Equal(1, summary.Files);
-        Assert.Equal(1234, summary.TotalBytes);
-        Assert.NotNull(host.LastResult);
+        var done = host.Get(session.Id)!;
+        Assert.Equal(1, done.Files);
+        Assert.Equal(0, done.Folders); // the root itself is not counted as a child folder
+        Assert.Equal(1234, done.Bytes);
+        Assert.NotNull(done.Result);
+        Assert.Equal("completed", host.GetSummary(session.Id)!.Status);
+        Assert.Single(finished);
+        Assert.Equal(session.Id, finished[0].Id);
     }
 
     [Fact]
@@ -62,18 +71,20 @@ public sealed class ScanHostTests
             return CompletedResult("C:\\slow");
         });
 
-        Assert.True(host.TryStart("C:\\slow"));
-        Assert.False(host.TryStart("C:\\other"));
+        var first = host.TryStart("C:\\slow");
+        Assert.NotNull(first);
+        Assert.Null(host.TryStart("C:\\other")); // HTTP 409
 
         block.Set();
-        WaitUntil(() => host.Status, ScanStatus.Completed);
-        Assert.True(host.TryStart("C:\\again"));
+        WaitUntil(() => host.Get(first.Id)!.Status == ScanStatus.Completed);
+        Assert.NotNull(host.TryStart("C:\\again"));
     }
 
     [Fact]
-    public void Cancel_SetsCancelled_SummaryReportsCancelled()
+    public void Cancel_MarksSessionCancelled_AndFiresFinished()
     {
         using var block = new ManualResetEventSlim(false);
+        var finished = new List<ScanSession>();
         var host = new ScanHost((_, _, ct) =>
         {
             // A runner that honours the token like the real scanner does.
@@ -83,50 +94,107 @@ public sealed class ScanHostTests
             }
 
             return CompletedResult("C:\\slow", cancelled: ct.IsCancellationRequested);
-        });
+        }, onFinished: finished.Add);
 
-        Assert.True(host.TryStart("C:\\slow"));
-        host.Cancel();
-        WaitUntil(() => host.Status, ScanStatus.Cancelled);
+        var session = host.TryStart("C:\\slow");
+        Assert.NotNull(session);
+        Assert.True(host.Cancel(session.Id));
+        WaitUntil(() => host.Get(session.Id)!.Status == ScanStatus.Cancelled);
 
-        Assert.Equal("cancelled", host.GetSummary()!.Status);
+        Assert.Equal("cancelled", host.GetSummary(session.Id)!.Status);
+        Assert.Single(finished);
+        Assert.Equal(ScanStatus.Cancelled, finished[0].Status);
+    }
+
+    [Fact]
+    public void Cancel_AndProgress_AndSummary_UnknownIds_AreRefused()
+    {
+        var host = new ScanHost((_, _, _) => CompletedResult("C:\\x"));
+        Assert.False(host.Cancel("nope"));
+        Assert.Null(host.Get("nope"));
+        Assert.Null(host.GetSummary("nope"));
+    }
+
+    [Fact]
+    public void Cancel_AfterCompletion_IsRefused()
+    {
+        var host = new ScanHost((_, _, _) => CompletedResult("C:\\x"));
+        var session = host.TryStart("C:\\x");
+        Assert.NotNull(session);
+        WaitUntil(() => host.Get(session.Id)!.Status == ScanStatus.Completed);
+        Assert.False(host.Cancel(session.Id));
     }
 
     [Fact]
     public void Start_WithBlankPath_IsRefused()
     {
         var host = new ScanHost((_, _, _) => CompletedResult("C:\\x"));
-        Assert.False(host.TryStart("  "));
-        Assert.Equal(ScanStatus.Idle, host.Status);
+        Assert.Null(host.TryStart("  "));
     }
 
     [Fact]
-    public void Snapshot_TracksProgressCounters()
+    public void Snapshot_TracksProgressCounters_ThenFreezesAtSummary()
     {
+        using var block = new ManualResetEventSlim(false);
         var host = new ScanHost((_, progress, _) =>
         {
             progress.Report(new ScanProgress(Files: 5, Bytes: 100, DirectoriesDiscovered: 2, DirectoriesPending: 1, Errors: 0, CurrentDirectory: "C:\\data\\a"));
+            block.Wait(TimeSpan.FromSeconds(5)); // keep the scan running until we read the snapshot
             return CompletedResult("C:\\data");
         });
 
-        Assert.True(host.TryStart("C:\\data"));
-        WaitUntil(() => host.Status, ScanStatus.Completed);
+        var session = host.TryStart("C:\\data");
+        Assert.NotNull(session);
+        WaitUntil(() => host.GetSnapshot(session.Id).Files == 5); // live counters from progress
 
-        var snapshot = host.GetSnapshot();
+        block.Set();
+        WaitUntil(() => host.Get(session.Id)!.Status == ScanStatus.Completed);
+
+        var snapshot = host.GetSnapshot(session.Id);
         Assert.Equal("completed", snapshot.Status);
-        Assert.Equal(5, snapshot.Files);
-        Assert.Equal(100, snapshot.Bytes);
+        Assert.Equal(1, snapshot.Files); // frozen at the session summary
+        Assert.Equal(1234, snapshot.Bytes);
         Assert.Null(snapshot.CurrentDirectory); // frozen on the final snapshot
         Assert.True(snapshot.ElapsedSeconds >= 0);
     }
 
     [Fact]
-    public void ThrowingRunner_BecomesFailedStatus()
+    public void ThrowingRunner_BecomesFailedStatus_WithErrorMessage()
     {
-        var host = new ScanHost((_, _, _) => throw new InvalidOperationException("boom"));
-        Assert.True(host.TryStart("C:\\x"));
-        WaitUntil(() => host.Status, ScanStatus.Failed);
-        Assert.Equal("failed", host.GetSummary()!.Status);
-        Assert.Equal("boom", host.GetSummary()!.ErrorMessage);
+        var finished = new List<ScanSession>();
+        var host = new ScanHost((_, _, _) => throw new InvalidOperationException("boom"), onFinished: finished.Add);
+        var session = host.TryStart("C:\\x");
+        Assert.NotNull(session);
+        WaitUntil(() => host.Get(session.Id)!.Status == ScanStatus.Failed);
+
+        var summary = host.GetSummary(session.Id)!;
+        Assert.Equal("failed", summary.Status);
+        Assert.Equal("boom", summary.ErrorMessage);
+        // The finished callback fires for every terminal status; the history layer in
+        // Program.cs filters to completion and cancel only.
+        Assert.Equal(ScanStatus.Failed, finished.Single().Status);
+    }
+
+    [Fact]
+    public void Retention_KeepsLastThreeCompletedTrees_EvictsOldest()
+    {
+        var host = new ScanHost((path, _, _) => CompletedResult(path));
+        var ids = new List<string>();
+        for (var i = 0; i < 4; i++)
+        {
+            var target = $"C:\\scan{i}";
+            var session = host.TryStart(target);
+            Assert.NotNull(session);
+            ids.Add(session.Id);
+            WaitUntil(() => host.Get(session.Id)!.Status == ScanStatus.Completed);
+        }
+
+        Assert.Null(host.Get(ids[0])!.Result);           // oldest tree evicted
+        Assert.NotNull(host.Get(ids[1])!.Result);
+        Assert.NotNull(host.Get(ids[2])!.Result);
+        Assert.NotNull(host.Get(ids[3])!.Result);
+        // Metadata stays addressable even after tree eviction.
+        Assert.Equal(ScanStatus.Completed, host.Get(ids[0])!.Status);
+        Assert.Equal(1, host.Get(ids[0])!.Files);
     }
 }

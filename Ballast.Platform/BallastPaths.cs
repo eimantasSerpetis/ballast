@@ -18,4 +18,7 @@ public static class BallastPaths
     public static string ActionLogPath => Path.Combine(Root, "actions.jsonl");
 
     public static string SettingsPath => Path.Combine(Root, "settings.json");
+
+    /// <summary>Scan-history metadata file (decision 58): path, timestamps, counters — never trees.</summary>
+    public static string HistoryPath => Path.Combine(Root, "history.json");
 }

@@ -6,22 +6,25 @@ import { api, formatBytes, formatCount, type ChildrenDto, type NodeDto } from '.
  * level via GET /api/tree/children; the browser never receives the whole tree.
  * Breadcrumb navigation; simple scroll windowing keeps large folders smooth.
  */
-export default function TreeView(props: { root: string; onHome: () => void }) {
-  const { root, onHome } = props;
+export default function TreeView(props: { scanId: string; root: string; onHome: () => void }) {
+  const { scanId, root, onHome } = props;
   const [levels, setLevels] = useState<Record<string, ChildrenDto | 'loading' | 'error'>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['']));
   const [current, setCurrent] = useState('');
 
-  const loadLevel = useCallback((path: string) => {
-    setLevels((prev) => {
-      if (prev[path] !== undefined) return prev;
-      return { ...prev, [path]: 'loading' };
-    });
-    api
-      .children(path)
-      .then((level) => setLevels((prev) => ({ ...prev, [path]: level })))
-      .catch(() => setLevels((prev) => ({ ...prev, [path]: 'error' })));
-  }, []);
+  const loadLevel = useCallback(
+    (path: string) => {
+      setLevels((prev) => {
+        if (prev[path] !== undefined) return prev;
+        return { ...prev, [path]: 'loading' };
+      });
+      api
+        .children(scanId, path)
+        .then((level) => setLevels((prev) => ({ ...prev, [path]: level })))
+        .catch(() => setLevels((prev) => ({ ...prev, [path]: 'error' })));
+    },
+    [scanId],
+  );
 
   useEffect(() => loadLevel(''), [loadLevel]);
 

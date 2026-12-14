@@ -3,7 +3,7 @@ using Ballast.WebApi;
 
 namespace Ballast.WebApi.Tests;
 
-/// <summary>Lazy tree children: sorting (size desc, ordinal name tie-break), path lookup, reparse flags.</summary>
+/// <summary>Lazy tree children: sorting (size desc, ordinal name tie-break), path lookup, reparse flags — now scoped to a session's tree.</summary>
 public sealed class TreeServiceTests
 {
     private static ScanResult ScanTree()
@@ -32,8 +32,8 @@ public sealed class TreeServiceTests
     [Fact]
     public void Children_AreSizeSorted_WithOrdinalTieBreak()
     {
-        var tree = new TreeService(() => ScanTree());
-        var level = tree.GetChildren("")!;
+        var tree = new TreeService();
+        var level = tree.GetChildren(ScanTree(), "")!;
 
         Assert.Equal("C:\\data", level.Path);
         var names = level.Children.Select(c => c.Name).ToList();
@@ -46,12 +46,13 @@ public sealed class TreeServiceTests
     [Fact]
     public void PathLookup_IsCaseInsensitive_AndRootsOnEmptyPath()
     {
-        var tree = new TreeService(() => ScanTree());
+        var tree = new TreeService();
+        var result = ScanTree();
 
-        var root = tree.GetChildren("")!;
+        var root = tree.GetChildren(result, "")!;
         Assert.Equal("C:\\data", root.Path);
 
-        var a = tree.GetChildren("c:\\DATA\\a")!;
+        var a = tree.GetChildren(result, "c:\\DATA\\a")!;
         Assert.Equal("C:\\data\\A", a.Path);
         Assert.Equal(50, a.TotalSize);
         Assert.Equal("inner.txt", a.Children.Single().Name);
@@ -60,21 +61,57 @@ public sealed class TreeServiceTests
     [Fact]
     public void UnknownPath_AndMissingResult_ReturnNull()
     {
-        var none = new TreeService(() => null);
-        Assert.Null(none.GetChildren(""));
+        var tree = new TreeService();
+        Assert.Null(tree.GetChildren(null, ""));
 
-        var tree = new TreeService(() => ScanTree());
-        Assert.Null(tree.GetChildren("C:\\data\\nope"));
-        Assert.Null(tree.GetChildren("C:\\data\\a1.txt")); // a file, not a folder
+        var result = ScanTree();
+        Assert.Null(tree.GetChildren(result, "C:\\data\\nope"));
+        Assert.Null(tree.GetChildren(result, "C:\\data\\a1.txt")); // a file, not a folder
     }
 
     [Fact]
     public void ReparsePoint_IsFlagged_ZeroSize()
     {
-        var tree = new TreeService(() => ScanTree());
-        var level = tree.GetChildren("C:\\data")!;
+        var tree = new TreeService();
+        var result = ScanTree();
+        var level = tree.GetChildren(result, "C:\\data")!;
         var junction = level.Children.Single(c => c.Name == "junction");
         Assert.True(junction.IsReparsePoint);
         Assert.Equal(0, junction.TotalSize);
+    }
+
+    [Fact]
+    public void Children_ResolvePerSession()
+    {
+        // Two completed sessions must serve their own trees independently.
+        var host = new ScanHost((path, _, _) =>
+        {
+            var fs = new FakeFs();
+            fs.AddDirectory(path);
+            fs.AddFile($"{path}\\marker-{path[^1]}.txt", 10);
+            return Scanner.Scan(fs, path);
+        });
+
+        var a = host.TryStart("C:\\a");
+        Assert.NotNull(a);
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (host.Get(a.Id)!.Status == ScanStatus.Running && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(10);
+        }
+
+        var b = host.TryStart("C:\\b");
+        Assert.NotNull(b);
+        while (host.Get(b.Id)!.Status == ScanStatus.Running && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(10);
+        }
+
+        var tree = new TreeService();
+        var levelA = tree.GetChildren(host.Get(a.Id)!.Result, "")!;
+        var levelB = tree.GetChildren(host.Get(b.Id)!.Result, "")!;
+        Assert.Equal("C:\\a", levelA.Path);
+        Assert.Equal("marker-a.txt", levelA.Children.Single().Name);
+        Assert.Equal("marker-b.txt", levelB.Children.Single().Name);
     }
 }

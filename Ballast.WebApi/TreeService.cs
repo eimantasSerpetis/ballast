@@ -3,16 +3,15 @@ using Ballast.Core.Scanning;
 namespace Ballast.WebApi;
 
 /// <summary>
-/// Serves one folder level of the last scan's in-memory <see cref="SizeNode"/> tree.
+/// Serves one folder level of a scan session's in-memory <see cref="SizeNode"/> tree.
 /// The browser never receives the whole tree. Sorting mirrors the App's Tree tab
 /// (decision 30): size descending, ordinal name tie-break.
 /// </summary>
-public sealed class TreeService(Func<ScanResult?> lastResult)
+public sealed class TreeService
 {
     /// <summary>Returns the folder level for <paramref name="path"/> ("" or "/" = scan root), or null when unknown.</summary>
-    public Dtos.ChildrenDto? GetChildren(string path)
+    public Dtos.ChildrenDto? GetChildren(ScanResult? result, string path)
     {
-        var result = lastResult();
         if (result is null)
         {
             return null;

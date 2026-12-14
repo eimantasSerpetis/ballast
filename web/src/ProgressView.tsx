@@ -8,20 +8,22 @@ import { api, formatBytes, formatCount, formatSeconds, type ProgressDto, type Sc
  * SSE on /api/scan/progress; the EventSource is closed on the terminal "done" event.
  */
 export default function ProgressView(props: {
+  /** The scan session this view streams progress for (slice 20: scans are addressed by id). */
+  scanId: string;
   root: string;
   /** Used bytes of the target drive when it is a drive root (from the Home cards); 0 = unknown. */
   driveUsedBytes: number;
   onDone: (summary: ScanSummaryDto) => void;
   onHome: () => void;
 }) {
-  const { root, driveUsedBytes, onDone, onHome } = props;
+  const { scanId, root, driveUsedBytes, onDone, onHome } = props;
   const [progress, setProgress] = useState<ProgressDto | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const doneRef = useRef(false);
 
   useEffect(() => {
-    const source = new EventSource('/api/scan/progress');
+    const source = new EventSource(`/api/scan/${encodeURIComponent(scanId)}/progress`);
     source.addEventListener('progress', (event) => {
       setProgress(JSON.parse((event as MessageEvent<string>).data) as ProgressDto);
     });
@@ -37,11 +39,11 @@ export default function ProgressView(props: {
       }
     };
     return () => source.close();
-  }, [onDone]);
+  }, [scanId, onDone]);
 
   const cancel = () => {
     setCancelling(true);
-    api.cancelScan().catch(() => setCancelling(false));
+    api.cancelScan(scanId).catch(() => setCancelling(false));
   };
 
   // Determinate % only for a scanned drive root with known used-space (decision 45).

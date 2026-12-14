@@ -16,10 +16,22 @@ export interface DriveDto {
   usageLevel: 'ok' | 'warn' | 'full';
 }
 
+export interface HistoryEntryDto {
+  path: string;
+  startedUtc: string;
+  durationMs: number;
+  status: string;
+  files: number;
+  folders: number;
+  bytes: number;
+}
+
 export interface TargetsDto {
   drives: DriveDto[];
   quickTargets: QuickTargetDto[];
   recentTargets: string[];
+  /** Scan-history metadata rows (slice 20); not yet rendered by the prototype UI. */
+  history?: HistoryEntryDto[];
 }
 
 export interface ProgressDto {
@@ -88,15 +100,16 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   targets: () => request<TargetsDto>('/api/targets'),
+  /** Starts a scan and resolves with the scanId the session is addressed by (slice 20). */
   startScan: (path: string) =>
-    request<void>('/api/scan', {
+    request<{ scanId: string }>('/api/scan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path }),
     }),
-  cancelScan: () => request<void>('/api/scan/cancel', { method: 'POST' }),
-  children: (path: string) =>
-    request<ChildrenDto>(`/api/tree/children?path=${encodeURIComponent(path)}`),
+  cancelScan: (scanId: string) => request<void>(`/api/scan/${encodeURIComponent(scanId)}/cancel`, { method: 'POST' }),
+  children: (scanId: string, path: string) =>
+    request<ChildrenDto>(`/api/tree/children?scanId=${encodeURIComponent(scanId)}&path=${encodeURIComponent(path)}`),
 };
 
 const units = ['B', 'KB', 'MB', 'GB', 'TB'];

@@ -3,8 +3,8 @@ using Ballast.Core.Settings;
 
 namespace Ballast.WebApi;
 
-/// <summary>Assembles the Home screen payload: drives + quick targets + persisted recents.</summary>
-public sealed class TargetsService(IPlatformServices platform, SettingsStore store)
+/// <summary>Assembles the Home screen payload: drives + quick targets + persisted recents + scan history.</summary>
+public sealed class TargetsService(IPlatformServices platform, SettingsStore store, HistoryStore history)
 {
     public Dtos.TargetsDto Get()
     {
@@ -24,7 +24,11 @@ public sealed class TargetsService(IPlatformServices platform, SettingsStore sto
 
         var recents = store.Load().RecentTargets ?? [];
 
-        return new Dtos.TargetsDto(drives, quickTargets, recents);
+        var historyRows = history.Load()
+            .Select(e => new Dtos.HistoryEntryDto(e.Path, e.StartedUtc, e.DurationMs, e.Status, e.Files, e.Folders, e.Bytes))
+            .ToList();
+
+        return new Dtos.TargetsDto(drives, quickTargets, recents, historyRows);
     }
 
     /// <summary>Threshold categories mirroring the App's DriveRowViewModel (decision 48).</summary>

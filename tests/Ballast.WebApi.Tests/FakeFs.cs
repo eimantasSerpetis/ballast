@@ -6,6 +6,7 @@ namespace Ballast.WebApi.Tests;
 public sealed class FakeFs : IFileSystem
 {
     private readonly Dictionary<string, List<FileEntryInfo>> _directories = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _denied = new(StringComparer.OrdinalIgnoreCase);
 
     private static string KeyOf(string path) => path.TrimEnd('\\', '/');
 
@@ -32,6 +33,15 @@ public sealed class FakeFs : IFileSystem
     /// <summary>Removes the directory so reads of it fail as NotFound (vanished mid-scan).</summary>
     public void RemoveDir(string path) => _directories.Remove(KeyOf(path));
 
+    /// <summary>Registers an existing directory whose reads fail as AccessDenied (locked folder).</summary>
+    public void AddAccessDeniedDirectory(string path)
+    {
+        var (dir, name) = Split(path);
+        Ensure(dir).Add(Entry(dir, name, isDirectory: true, 0, isReparsePoint: false));
+        Ensure(path);
+        _denied.Add(KeyOf(path));
+    }
+
     public bool DirectoryExists(string path) => _directories.ContainsKey(KeyOf(path));
 
     public DirectoryReadResult ReadDirectory(string path)
@@ -39,6 +49,11 @@ public sealed class FakeFs : IFileSystem
         if (!_directories.TryGetValue(KeyOf(path), out var entries))
         {
             return DirectoryReadResult.Failure(DirectoryReadStatus.NotFound, "not found");
+        }
+
+        if (_denied.Contains(KeyOf(path)))
+        {
+            return DirectoryReadResult.Failure(DirectoryReadStatus.AccessDenied, "access denied");
         }
 
         return DirectoryReadResult.Success(entries);

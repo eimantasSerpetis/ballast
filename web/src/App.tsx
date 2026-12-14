@@ -14,6 +14,7 @@ export default function App() {
   const [view, setView] = useState<View>('home');
   const [targets, setTargets] = useState<TargetsDto | null>(null);
   const [targetsError, setTargetsError] = useState<string | null>(null);
+  const [scanId, setScanId] = useState<string | null>(null);
   const [scanRoot, setScanRoot] = useState<string | null>(null);
   const [scanDriveUsedBytes, setScanDriveUsedBytes] = useState(0);
 
@@ -32,7 +33,8 @@ export default function App() {
   const startScan = useCallback((path: string, driveUsedBytes = 0) => {
     api
       .startScan(path)
-      .then(() => {
+      .then((started) => {
+        setScanId(started.scanId);
         setScanRoot(path);
         setScanDriveUsedBytes(driveUsedBytes);
         setView('progress');
@@ -54,12 +56,14 @@ export default function App() {
 
   const goHome = useCallback(() => {
     refreshTargets();
+    setScanId(null);
     setView('home');
   }, [refreshTargets]);
 
-  if (view === 'progress' && scanRoot !== null) {
+  if (view === 'progress' && scanId !== null && scanRoot !== null) {
     return (
       <ProgressView
+        scanId={scanId}
         root={scanRoot}
         driveUsedBytes={scanDriveUsedBytes}
         onDone={onScanDone}
@@ -68,8 +72,8 @@ export default function App() {
     );
   }
 
-  if (view === 'tree' && scanRoot !== null) {
-    return <TreeView root={scanRoot} onHome={goHome} />;
+  if (view === 'tree' && scanId !== null && scanRoot !== null) {
+    return <TreeView scanId={scanId} root={scanRoot} onHome={goHome} />;
   }
 
   return <HomeView targets={targets} error={targetsError} onScan={startScan} />;
