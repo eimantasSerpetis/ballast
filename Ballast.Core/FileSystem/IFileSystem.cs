@@ -47,6 +47,9 @@ public interface IFileSystem
 {
     bool DirectoryExists(string path);
 
+    /// <summary>True when the path names an existing file (not a directory).</summary>
+    bool FileExists(string path);
+
     /// <summary>
     /// Enumerates the immediate children of a directory. Never throws: failures are
     /// reported via <see cref="DirectoryReadStatus"/> so a scan can continue past errors.

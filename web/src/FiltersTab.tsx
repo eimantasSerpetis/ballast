@@ -10,14 +10,16 @@ import {
   type FilterQuery,
   type StatsDto,
 } from './api';
+import { AddToQueueButton, ProtectedLock, RiskBadge, toQueueItem } from './QueueBits';
 
 /**
  * Filters tab (slice 22): extension multi-select chips (from the scan's top extensions),
  * size range (MB) and modified range (dates) → server-side NodeFilter query with bounded
  * result rows. The filter itself lives in Core; the client only builds URL parameters.
+ * Slice 23: every result row carries a risk badge and [+] (lock for protected rows).
  */
-export default function FiltersTab(props: { scanId: string }) {
-  const { scanId } = props;
+export default function FiltersTab(props: { scanId: string; onQueued: () => void }) {
+  const { scanId, onQueued } = props;
   const [stats, setStats] = useState<StatsDto | 'gone' | 'error' | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [minSizeMb, setMinSizeMb] = useState('');
@@ -160,8 +162,10 @@ export default function FiltersTab(props: { scanId: string }) {
             <div className="result-table">
               <div className="result-head">
                 <span className="col-name">Name</span>
+                <span className="col-risk">Risk</span>
                 <span className="col-size">Size</span>
                 <span className="col-mod">Modified</span>
+                <span className="col-action" aria-label="Actions" />
               </div>
               {result.rows.map((r) => (
                 <div key={r.path} className={`result-row ${r.isDirectory ? 'dir' : 'file'}`} title={r.path}>
@@ -173,8 +177,18 @@ export default function FiltersTab(props: { scanId: string }) {
                     {r.isReparsePoint && <span className="badge link">link</span>}
                     {r.isDirectory && <span className="badge muted">folder</span>}
                   </span>
+                  <span className="col-risk">
+                    <RiskBadge risk="review" />
+                  </span>
                   <span className="col-size">{formatBytes(r.size)}</span>
                   <span className="col-mod">{formatRelative(r.modifiedUtc)}</span>
+                  <span className="col-action">
+                    {r.isProtected ? (
+                      <ProtectedLock />
+                    ) : (
+                      <AddToQueueButton items={[toQueueItem(r, scanId)]} onQueued={onQueued} />
+                    )}
+                  </span>
                 </div>
               ))}
             </div>

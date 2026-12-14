@@ -21,4 +21,7 @@ public static class BallastPaths
 
     /// <summary>Scan-history metadata file (decision 58): path, timestamps, counters — never trees.</summary>
     public static string HistoryPath => Path.Combine(Root, "history.json");
+
+    /// <summary>Cross-scan cleanup queue (slice 23): queued paths + metadata — never trees.</summary>
+    public static string QueuePath => Path.Combine(Root, "queue.json");
 }

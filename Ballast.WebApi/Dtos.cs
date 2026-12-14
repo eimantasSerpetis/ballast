@@ -75,7 +75,8 @@ public static class Dtos
         long TotalSize,
         bool IsComplete,
         bool HasErrors,
-        DateTimeOffset ModifiedUtc);
+        DateTimeOffset ModifiedUtc,
+        bool IsProtected);
 
     /// <summary>One folder level; children are size-sorted descending (ordinal name tie-break).</summary>
     public sealed record ChildrenDto(string Path, long TotalSize, bool IsComplete, IReadOnlyList<NodeDto> Children);
@@ -141,7 +142,8 @@ public static class Dtos
         long Size,
         DateTimeOffset ModifiedUtc,
         string Category,
-        bool IsReparsePoint);
+        bool IsReparsePoint,
+        bool IsProtected);
 
     /// <summary>Top-N list over the retained tree (Core LargestQuery ordering); matched totals cover the whole tree.</summary>
     public sealed record LargestDto(string Kind, int Top, long MatchedCount, long MatchedBytes, IReadOnlyList<ResultRowDto> Rows);
@@ -158,7 +160,8 @@ public static class Dtos
         bool IsDirectory,
         long Bytes,
         int EvidenceCount,
-        IReadOnlyList<SuggestionEvidenceDto> Evidence);
+        IReadOnlyList<SuggestionEvidenceDto> Evidence,
+        bool IsProtected);
 
     /// <summary>All items matched by one rule, with the rule's risk level and rendered explanation.</summary>
     public sealed record SuggestionGroupDto(
@@ -172,4 +175,36 @@ public static class Dtos
 
     /// <summary>Rule-engine output for one scan; protected/ancestor items were already dropped by the engine.</summary>
     public sealed record SuggestionsDto(long TotalBytes, IReadOnlyList<SuggestionGroupDto> Groups);
+
+    // --- Slice 23: cleanup queue ---
+
+    /// <summary>One item offered to the queue: risk level + source scan travel with the entry (never recomputed later).</summary>
+    public sealed record QueueItemDto(
+        string Path,
+        bool IsDirectory,
+        long Bytes,
+        string Risk,
+        string SourceScanId);
+
+    /// <summary>One queued entry as served; <see cref="Missing"/> is advisory (existence re-checked at list time, entry stays).</summary>
+    public sealed record QueueEntryDto(
+        string Path,
+        bool IsDirectory,
+        long Bytes,
+        string Risk,
+        string SourceScanId,
+        DateTimeOffset AddedUtc,
+        bool Missing);
+
+    /// <summary>Whole queue payload: count + entries (badge and page both read this).</summary>
+    public sealed record QueueDto(int Count, IReadOnlyList<QueueEntryDto> Entries);
+
+    /// <summary>Per-item add result: outcome "added" | "duplicate" | "protected" | "invalid" (+ reason when not added).</summary>
+    public sealed record QueueAddOutcomeDto(string Path, string Outcome, string? Reason);
+
+    /// <summary>Add response: how many actually entered the queue plus every per-item outcome.</summary>
+    public sealed record QueueAddResultDto(int AddedCount, IReadOnlyList<QueueAddOutcomeDto> Outcomes);
+
+    /// <summary>Remove request: the paths to drop from the queue (case-insensitive).</summary>
+    public sealed record QueueRemoveRequest(IReadOnlyList<string> Paths);
 }

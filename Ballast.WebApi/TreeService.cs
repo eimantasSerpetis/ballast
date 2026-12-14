@@ -1,3 +1,4 @@
+using Ballast.Core.Platform;
 using Ballast.Core.Scanning;
 
 namespace Ballast.WebApi;
@@ -5,9 +6,10 @@ namespace Ballast.WebApi;
 /// <summary>
 /// Serves one folder level of a scan session's in-memory <see cref="SizeNode"/> tree.
 /// The browser never receives the whole tree. Sorting mirrors the App's Tree tab
-/// (decision 30): size descending, ordinal name tie-break.
+/// (decision 30): size descending, ordinal name tie-break. Children carry a
+/// protected flag so the UI can show the lock glyph and refuse queueing (Brief §6).
 /// </summary>
-public sealed class TreeService
+public sealed class TreeService(IReadOnlyList<string> protectedPaths)
 {
     /// <summary>Returns the folder level for <paramref name="path"/> ("" or "/" = scan root), or null when unknown.</summary>
     public Dtos.ChildrenDto? GetChildren(ScanResult? result, string path)
@@ -26,7 +28,7 @@ public sealed class TreeService
         var children = node.Children
             .OrderByDescending(c => c.TotalSize)
             .ThenBy(c => c.Name, StringComparer.Ordinal)
-            .Select(ToDto)
+            .Select(c => ToDto(c))
             .ToList();
 
         return new Dtos.ChildrenDto(
@@ -36,7 +38,7 @@ public sealed class TreeService
             Children: children);
     }
 
-    private static Dtos.NodeDto ToDto(SizeNode node) => new(
+    private Dtos.NodeDto ToDto(SizeNode node) => new(
         Name: node.Name,
         Path: node.FullPath,
         IsDirectory: node.IsDirectory,
@@ -45,7 +47,8 @@ public sealed class TreeService
         TotalSize: node.TotalSize,
         IsComplete: node.IsComplete,
         HasErrors: node.HasErrors,
-        ModifiedUtc: node.ModifiedUtc);
+        ModifiedUtc: node.ModifiedUtc,
+        IsProtected: ProtectedPathCheck.IsProtected(node.FullPath, protectedPaths));
 
     /// <summary>Walks from the root matching path segments case-insensitively (Windows paths).</summary>
     private static SizeNode? FindNode(SizeNode root, string path)

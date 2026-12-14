@@ -44,6 +44,21 @@ public sealed class FakeFs : IFileSystem
 
     public bool DirectoryExists(string path) => _directories.ContainsKey(KeyOf(path));
 
+    public bool FileExists(string path)
+    {
+        var (dir, name) = Split(path);
+        return _directories.TryGetValue(KeyOf(dir), out var entries)
+            && entries.Any(e => !e.IsDirectory && e.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Removes the file entry so reads of its parent no longer list it (vanished).</summary>
+    public void RemoveFile(string path)
+    {
+        var (dir, name) = Split(path);
+        _directories.TryGetValue(KeyOf(dir), out var entries);
+        entries?.RemoveAll(e => !e.IsDirectory && e.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    }
+
     public DirectoryReadResult ReadDirectory(string path)
     {
         if (!_directories.TryGetValue(KeyOf(path), out var entries))

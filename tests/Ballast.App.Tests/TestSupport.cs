@@ -132,6 +132,8 @@ internal static class TreeFake
 
         public bool DirectoryExists(string path) => Find(Segments(path))?.IsDirectory == true;
 
+        public bool FileExists(string path) => Find(Segments(path)) is { IsDirectory: false };
+
         public DirectoryReadResult ReadDirectory(string path)
         {
             var node = Find(Segments(path));

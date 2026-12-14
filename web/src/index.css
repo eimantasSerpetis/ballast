@@ -461,7 +461,7 @@ button.primary.cancel { background: var(--threshold-full); border-color: var(--t
 
 .result-table { border: 1px solid var(--border-soft); border-radius: var(--radius-md); overflow: hidden; max-width: 860px; }
 .result-head, .result-row {
-  display: grid; grid-template-columns: 1fr 90px 90px; gap: var(--sp-2);
+  display: grid; grid-template-columns: 1fr 62px 90px 110px 34px; gap: var(--sp-2);
   padding: 4px var(--sp-2); align-items: center; font-size: var(--text-sm);
 }
 .result-head { background: var(--card); color: var(--fg-muted); border-bottom: 1px solid var(--border-soft); position: sticky; top: 0; }
@@ -512,3 +512,66 @@ button.primary:disabled, button.ghost:disabled { opacity: 0.5; cursor: default; 
 .suggestion-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .suggestion-meta { color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .muted { color: var(--fg-muted); }
+
+/* --- Slice 23: cleanup queue --- */
+
+/* Add-to-queue [+] button shared by stats / filters / tree / suggestions rows. */
+.add-queue {
+  width: 26px; height: 26px; min-width: 26px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--card); color: var(--fg-muted);
+  cursor: pointer; font-size: var(--text-md); line-height: 1;
+}
+.add-queue:hover:not(:disabled) { color: var(--fg); border-color: var(--fg-muted); }
+.add-queue:disabled { opacity: 0.4; cursor: default; }
+.add-queue.busy { color: var(--risk-safe); border-color: var(--risk-safe); }
+.add-lock {
+  display: inline-flex; align-items: center; color: var(--fg-muted);
+}
+.result-row .add-queue, .result-row .add-lock, .tree-tab .add-queue, .tree-tab .add-lock {
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+/* Queue page table: name, risk, size, source scan, added, action. */
+.queue-table .result-head, .queue-table .result-row {
+  grid-template-columns: 1fr 62px 90px 90px 90px 34px;
+}
+.col-action { display: flex; justify-content: flex-end; }
+.col-scan { color: var(--fg-muted); }
+
+/* Tree rows: keep the single-line height; queue controls sit at the right edge. */
+.row-queue { display: inline-flex; }
+.tree-tab .row .add-queue { width: 22px; height: 22px; min-width: 22px; font-size: var(--text-sm); }
+
+/* Suggestions: checkboxes + per-group add. */
+.item-check { display: inline-flex; align-items: center; margin-right: var(--sp-2); }
+.item-check input { accent-color: var(--accent, #2563eb); cursor: pointer; }
+.suggestion-items li { align-items: center; }
+.suggestion-foot {
+  display: flex; align-items: center; gap: var(--sp-2);
+  border-top: 1px solid var(--border-soft); padding-top: var(--sp-2);
+  font-size: var(--text-sm);
+}
+.suggestion-foot .add-queue { width: auto; min-width: 60px; height: 28px; padding: 0 var(--sp-2); font-size: var(--text-sm); }
+.suggestion-foot .badge { margin-right: var(--sp-2); }
+
+/* Queue page rows. */
+.queue-page { display: flex; flex-direction: column; gap: var(--sp-3); padding-top: var(--sp-2); }
+.queue-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.queue-scan { overflow: hidden; text-overflow: ellipsis; }
+.badge.missing { color: var(--risk-risky); border-color: var(--risk-risky); }
+.queue-remove {
+  width: 26px; height: 26px; min-width: 26px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--card); color: var(--fg-muted);
+  cursor: pointer; line-height: 1;
+}
+.queue-remove:hover:not(:disabled) { color: var(--risk-risky); border-color: var(--risk-risky); }
+.queue-remove:disabled { opacity: 0.4; cursor: default; }
+button.danger {
+  border: 1px solid var(--risk-risky); color: var(--risk-risky);
+  background: transparent; border-radius: var(--radius-sm); cursor: pointer;
+  padding: 6px var(--sp-3); font-size: var(--text-sm);
+}
+button.danger:hover:not(:disabled) { background: var(--risk-risky); color: #fff; }
+button.danger:disabled { opacity: 0.4; cursor: default; }

@@ -71,6 +71,8 @@ export interface NodeDto {
   isComplete: boolean;
   hasErrors: boolean;
   modifiedUtc: string;
+  /** Protected system path — lock glyph, never queued (Brief §6). */
+  isProtected: boolean;
 }
 
 export interface ChildrenDto {
@@ -170,6 +172,21 @@ export const api = {
       `/api/scan/${encodeURIComponent(scanId)}/filter${qs ? `?${qs}` : ''}`, { signal });
   },
   suggestions: (scanId: string) => request<SuggestionsDto>(`/api/scan/${encodeURIComponent(scanId)}/suggestions`),
+  // --- Slice 23: cleanup queue (read + queue management only; nothing destructive) ---
+  queue: () => request<QueueDto>('/api/queue'),
+  queueAdd: (items: QueueAddItem[]) =>
+    request<QueueAddResultDto>('/api/queue/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(items),
+    }),
+  queueRemove: (paths: string[]) =>
+    request<void>('/api/queue/remove', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paths }),
+    }),
+  queueClear: () => request<void>('/api/queue/clear', { method: 'POST' }),
 };
 
 /** True when a failed request was a 404 (unknown scan id / evicted tree / unknown path). */
@@ -254,6 +271,8 @@ export interface ResultRowDto {
   /** Core ExtensionCategory display name ("Docs"/"Media"/…); empty for folders. */
   category: string;
   isReparsePoint: boolean;
+  /** Protected system path — lock glyph, never queued (Brief §6). */
+  isProtected: boolean;
 }
 
 export interface LargestDto {
@@ -283,6 +302,8 @@ export interface SuggestionItemDto {
   bytes: number;
   evidenceCount: number;
   evidence: SuggestionEvidenceDto[];
+  /** True when the path is a protected system root itself or an ancestor of one — lock glyph, never queued. */
+  isProtected: boolean;
 }
 
 export interface SuggestionGroupDto {
@@ -298,6 +319,47 @@ export interface SuggestionGroupDto {
 export interface SuggestionsDto {
   totalBytes: number;
   groups: SuggestionGroupDto[];
+}
+
+// --- Slice 23: cleanup queue ---
+
+type Risk = 'safe' | 'review' | 'risky';
+
+/** One item offered to the queue; risk level + source scan travel with the entry. */
+export interface QueueAddItem {
+  path: string;
+  isDirectory: boolean;
+  bytes: number;
+  risk: Risk;
+  sourceScanId: string;
+}
+
+export interface QueueEntryDto {
+  path: string;
+  isDirectory: boolean;
+  bytes: number;
+  risk: Risk;
+  sourceScanId: string;
+  addedUtc: string;
+  /** Advisory: the path no longer exists on disk (existence re-checked server-side); the entry stays queued. */
+  missing: boolean;
+}
+
+export interface QueueDto {
+  count: number;
+  entries: QueueEntryDto[];
+}
+
+/** Outcome values: "added" | "duplicate" | "protected" | "invalid" (reason when not added). */
+export interface QueueAddOutcomeDto {
+  path: string;
+  outcome: 'added' | 'duplicate' | 'protected' | 'invalid';
+  reason: string | null;
+}
+
+export interface QueueAddResultDto {
+  addedCount: number;
+  outcomes: QueueAddOutcomeDto[];
 }
 
 export interface FilterQuery {

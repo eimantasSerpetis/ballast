@@ -32,7 +32,7 @@ public sealed class TreeServiceTests
     [Fact]
     public void Children_AreSizeSorted_WithOrdinalTieBreak()
     {
-        var tree = new TreeService();
+        var tree = new TreeService([]);
         var level = tree.GetChildren(ScanTree(), "")!;
 
         Assert.Equal("C:\\data", level.Path);
@@ -46,7 +46,7 @@ public sealed class TreeServiceTests
     [Fact]
     public void PathLookup_IsCaseInsensitive_AndRootsOnEmptyPath()
     {
-        var tree = new TreeService();
+        var tree = new TreeService([]);
         var result = ScanTree();
 
         var root = tree.GetChildren(result, "")!;
@@ -61,7 +61,7 @@ public sealed class TreeServiceTests
     [Fact]
     public void UnknownPath_AndMissingResult_ReturnNull()
     {
-        var tree = new TreeService();
+        var tree = new TreeService([]);
         Assert.Null(tree.GetChildren(null, ""));
 
         var result = ScanTree();
@@ -72,7 +72,7 @@ public sealed class TreeServiceTests
     [Fact]
     public void ReparsePoint_IsFlagged_ZeroSize()
     {
-        var tree = new TreeService();
+        var tree = new TreeService([]);
         var result = ScanTree();
         var level = tree.GetChildren(result, "C:\\data")!;
         var junction = level.Children.Single(c => c.Name == "junction");
@@ -107,7 +107,7 @@ public sealed class TreeServiceTests
             Thread.Sleep(10);
         }
 
-        var tree = new TreeService();
+        var tree = new TreeService([]);
         var levelA = tree.GetChildren(host.Get(a.Id)!.Result, "")!;
         var levelB = tree.GetChildren(host.Get(b.Id)!.Result, "")!;
         Assert.Equal("C:\\a", levelA.Path);

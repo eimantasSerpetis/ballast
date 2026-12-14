@@ -54,7 +54,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `ProtectedPaths.cs` — Windows protected-path list
 - `TrashInterop.cs` — `IFileOperation` COM interop: MoveToTrash (bin destination per item), PermanentDelete, `SHQueryRecycleBinW` + BitBucket registry quota
 - `RecycleBinFile.cs` — `$I`/`$R` metadata reader + strict restore of one bin item
-- `BallastPaths.cs` — app-data paths (`%LOCALAPPDATA%\Ballast`, action log)
+- `BallastPaths.cs` — app-data paths (`%LOCALAPPDATA%\Ballast`, action log, scan history, cleanup queue)
 
 ### Ballast.Cli
 - `Program.cs` — CLI entry point (scan, report, largest/filters, suggest, clean --dry-run)
@@ -80,28 +80,30 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `Views/TreeTabView.axaml`, `Views/LargestTabView.axaml`, `Views/SuggestionsTabView.axaml`, `Views/QueueTabView.axaml`, `Views/TreemapTabView.axaml` — tab views
 
 ### Ballast.WebApi
-- `Program.cs` — loopback-only Kestrel on 127.0.0.1:5155; endpoints GET /api/targets (drives + quick targets + recents + history), POST /api/scan → 202 `{scanId}` (409 while running), GET /api/scan/{id}/progress (SSE, events "progress"/"done"), POST /api/scan/{id}/cancel (404 unknown id, 409 not running), GET /api/tree/children?scanId=&path= (404 unknown, 409 while that scan runs), GET /api/explorer/list?path= (404 unknown), GET /api/sessions (finished sessions newest-first, `hasTree` retention flag); serves `web/dist` when present and prints the URL
+- `Program.cs` — loopback-only Kestrel on 127.0.0.1:5155; endpoints GET /api/targets (drives + quick targets + recents + history), POST /api/scan → 202 `{scanId}` (409 while running), GET /api/scan/{id}/progress (SSE, events "progress"/"done"), POST /api/scan/{id}/cancel (404 unknown id, 409 not running), GET /api/tree/children?scanId=&path= (404 unknown, 409 while that scan runs), GET /api/explorer/list?path= (404 unknown), GET /api/sessions (finished sessions newest-first, `hasTree` retention flag), GET /api/queue + POST /api/queue/add|remove|clear (slice 23; no destructive route — delete is slice 24); serves `web/dist` when present and prints the URL
 - `Dtos.cs` — hand-written DTOs (decision 51, no codegen)
 - `TargetsService.cs` — Home payload: drives with ok/warn/full usage levels, quick targets, persisted recents, scan-history rows
 - `ScanSession.cs` — `ScanSession` (id, target, status, startedUtc, duration, files/folders/bytes, result tree ref) + `ScanSessionStore` (thread-safe registry, one active scan, last 3 completed trees retained, oldest evicted)
 - `ScanHost.cs` — executes scans into sessions: TryStart→session (409 when busy), Cancel per id, SSE snapshots via `ScanProgressEstimator`, terminal summary, `onFinished` hook (history/recents)
 - `HistoryStore.cs` — scan-history metadata (`%LOCALAPPDATA%\Ballast\history.json`, newest first, cap 100, corrupt-tolerant; decision 58)
+- `QueueService.cs` — cross-scan cleanup queue (`%LOCALAPPDATA%\Ballast\queue.json`): add (case-insensitive dedupe, no-op on duplicates), remove, clear, list with advisory missing flags; protected paths rejected with a reason and never queued (Brief §6); risk + source scanId travel with the entry at add time
 - `ExplorerService.cs` — arbitrary-path listing over `IFileSystem`: one non-recursive enumeration + direct-child quick stats, locked child folders probed one read deep → `accessDenied` stub rows, reparse rows flagged, aborts on client disconnect
-- `TreeService.cs` — lazy one-level children of a session's tree, size-desc + ordinal tie-break, absolute-path lookup against the scan root (decision 52)
-- `ResultsService.cs` — slice-22 results queries over a retained tree: stats (totals + extension-category distribution + top extensions), largest top-N (Core `LargestQuery`, cap 1000), bounded filter rows (Core `NodeFilter` semantics + maxSize/after/before), suggestions (Core `RuleEngine` with host protected paths)
+- `TreeService.cs` — lazy one-level children of a session's tree, size-desc + ordinal tie-break, absolute-path lookup against the scan root (decision 52); child rows carry a protected flag
+- `ResultsService.cs` — slice-22 results queries over a retained tree: stats (totals + extension-category distribution + top extensions), largest top-N (Core `LargestQuery`, cap 1000), bounded filter rows (Core `NodeFilter` semantics + maxSize/after/before), suggestions (Core `RuleEngine` with host protected paths); result/suggestion rows carry protected flags
 
 ### web/
-- `src/App.tsx` — cutover shell: sidebar + main view (explorer/results/queue) + bottom bar; one SSE stream for the active scan; history reopen-or-rescan matching against /api/sessions
+- `src/App.tsx` — cutover shell: sidebar + main view (explorer/results/queue) + bottom bar; one SSE stream for the active scan; history reopen-or-rescan matching against /api/sessions; owns the live queue badge count
 - `src/tokens.css` — design tokens (decision 58): threshold/risk/category colors, spacing, type scale, radii; one theme
-- `src/Sidebar.tsx` — persistent sidebar: drives with threshold bars, quick targets, recents, history rows, queue entry; icon rail below ~720px
+- `src/Sidebar.tsx` — persistent sidebar: drives with threshold bars, quick targets, recents, history rows, queue entry with live count badge; icon rail below ~720px
 - `src/ExplorerView.tsx` — breadcrumb + quick stats + windowed rows (folders first, name-sorted); locked stub rows with expandable note, reparse glyph; stale-fetch abort on navigation
 - `src/BottomBar.tsx` — [Scan this folder]↔[Cancel] + inline progress (determinate % for drive roots only — decision 45), counters, skipped badge
 - `src/ResultsView.tsx` — post-scan results: summary + working tab strip (Tree / Stats / Filters / Suggestions), tab state client-side
-- `src/StatsTab.tsx` — totals row, extension-category bars with category color dots, largest top-N selector (25–1000, files/folders)
-- `src/FiltersTab.tsx` — extension chips (from stats topExtensions), size range (MB), modified range (dates) → bounded result rows
-- `src/SuggestionsTab.tsx` — suggestions grouped by rule with risk badges, rendered explanation, group totals; nothing selectable yet (queue = slice 23)
-- `src/QueueView.tsx` — queue page placeholder (empty state until slice 23)
-- `src/TreeView.tsx` — lazy expand via /api/tree/children, breadcrumb navigation, simple scroll windowing (re-scoped to a results-tab body)
+- `src/StatsTab.tsx` — totals row, extension-category bars with category color dots, largest top-N selector (25–1000, files/folders) with per-row [+] / risk badge (slice 23)
+- `src/FiltersTab.tsx` — extension chips (from stats topExtensions), size range (MB), modified range (dates) → bounded result rows with per-row [+] / risk badge (slice 23)
+- `src/SuggestionsTab.tsx` — suggestions grouped by rule with risk badges, rendered explanation, group totals; per-item checkboxes (unchecked by default, decision 12) + [Add checked] per group queues with the rule's risk (slice 23)
+- `src/QueueView.tsx` — queue page: cross-scan entries with path/size/risk badge/source scan/missing badge, per-item [Remove], [Clear all] (slice 23; no delete yet)
+- `src/QueueBits.tsx` — shared queue UI: RiskBadge, ProtectedLock (lock glyph for protected rows), AddToQueueButton (flash feedback + badge refresh), toQueueItem helper (manual rows queue as review risk)
+- `src/TreeView.tsx` — lazy expand via /api/tree/children, breadcrumb navigation, simple scroll windowing (re-scoped to a results-tab body); per-row [+] / risk badge (slice 23)
 - `src/icons.tsx` — inline SVG icons (no icon package)
 - `src/api.ts` — typed fetch helpers + DTO interfaces + formatters (incl. explorer/sessions clients)
 - `src/index.css` — plain CSS shell layout + component styling (imports tokens.css; no component library)
@@ -110,7 +112,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 
 - `tests/Ballast.Core.Tests` → covers Ballast.Core; `FakeFileSystem.cs` is the in-memory FS helper; `CleanupQueueBuilderTests`/`TrashQuotaEvaluatorTests`/`ActionLogTests` (+ `CleanupExecutorTests` in `ActionLogTests.cs`) cover the cleanup chain; `SquarifiedLayoutTests`/`TreemapBuilderTests`/`ExtensionCategoryTests` cover the treemap layout; `TreemapPerfTests` is the 200k-node timing guard
 - `tests/Ballast.App.Tests` → covers App view models; `TestSupport.cs` holds shared helpers (`FakePlatformServices` scriptable fake, `ImmediateDispatcher`, `TreeFake`); `QueueTabViewModelTests.cs` covers review/undo/log flow; `TreemapTabViewModelTests.cs` covers treemap zoom/breadcrumb/IsEmpty; `TargetViewModelTests.cs` covers quick targets/recents/double-click scan; `MainViewModelTests.cs` covers the queue guard, tab strip, summary text, compact toggles; `ShellViewModelTests.cs` covers recents recording, drive refresh, queue survival, `GoHome`
-- `tests/Ballast.WebApi.Tests` → covers the WebApi service layer (`TargetsServiceTests`, `ScanHostTests`, `TreeServiceTests`, `HistoryStoreTests`, `ExplorerServiceTests`, `ResultsServiceTests` with the `FakeFs` in-memory filesystem): targets assembly incl. history rows, session lifecycle (start/409/cancel/complete/404) + 3-tree retention eviction + finished hook + finished-session listing (newest-first, hasTree), history persistence round trip + 100-cap + corrupt-file tolerance, children sorting + path lookup + per-session scoping + reparse flags, explorer listing + quick stats + access-denied stubs + disconnect abort, results queries (stats totals/distribution, largest ordering + 1000-cap + clamp, filter parity with `NodeFilter` incl. unknown-modified and truncation, suggestions grouping/risk/protected drop)
+- `tests/Ballast.WebApi.Tests` → covers the WebApi service layer (`TargetsServiceTests`, `ScanHostTests`, `TreeServiceTests`, `HistoryStoreTests`, `ExplorerServiceTests`, `ResultsServiceTests`, `QueueServiceTests` with the `FakeFs` in-memory filesystem): targets assembly incl. history rows, session lifecycle (start/409/cancel/complete/404) + 3-tree retention eviction + finished hook + finished-session listing (newest-first, hasTree), history persistence round trip + 100-cap + corrupt-file tolerance, children sorting + path lookup + per-session scoping + reparse flags, explorer listing + quick stats + access-denied stubs + disconnect abort, results queries (stats totals/distribution, largest ordering + 1000-cap + clamp, filter parity with `NodeFilter` incl. unknown-modified and truncation, suggestions grouping/risk/protected drop), queue add/dedupe + protected rejection + missing flags + remove/clear + persistence round trip + corrupt-tolerant load
 - `tests/Ballast.IntegrationTests` → real-drive, read-only; skipped unless `BALLAST_TEST_REALPATH` is set; `TrashRoundTripTests.cs` (platform-level round trip, executor-level queue round trip with undo, and a nonexistent-path real-error test — all destructive-safe on self-created temp dirs) is a separate opt-in gated on `BALLAST_TEST_TRASH`
 
 ## Build/config files
@@ -145,6 +147,6 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 
 ## Current state
 
-- Done: slices 00–10, 13–15, 19–22 (22: results tabs — stats/filters/suggestions, server-side queries).
-- Next: React cutover slices 20–28 (decisions 57/58); Avalonia slices 16–18 cancelled (tombstoned). Next up: slice 23 (cleanup queue). Slice 11 (MFT scan) follows v0.2.0 (slice 28).
+- Done: slices 00–10, 13–15, 19–23 (23: cross-scan cleanup queue — build/manage, no delete).
+- Next: React cutover slices 20–28 (decisions 57/58); Avalonia slices 16–18 cancelled (tombstoned). Next up: slice 24 (safe delete over the queue). Slice 11 (MFT scan) follows v0.2.0 (slice 28).
 - Per-slice delivery details live in the slice files' Done notes — not here. Commands live in `AGENTS.md` — not here.

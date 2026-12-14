@@ -25,8 +25,9 @@ export default function ResultsView(props: {
   summary: ScanSummaryDto;
   scanId: string;
   onNewScan: (rootPath: string) => void;
+  onQueueChanged: () => void;
 }) {
-  const { summary, scanId, onNewScan } = props;
+  const { summary, scanId, onNewScan, onQueueChanged } = props;
   const [tab, setTab] = useState<Tab>('tree');
 
   return (
@@ -70,10 +71,10 @@ export default function ResultsView(props: {
       </div>
 
       <div className="tab-body" role="tabpanel">
-        {tab === 'tree' && <TreeView scanId={scanId} root={summary.rootPath} />}
-        {tab === 'stats' && <StatsTab scanId={scanId} />}
-        {tab === 'filters' && <FiltersTab scanId={scanId} />}
-        {tab === 'suggestions' && <SuggestionsTab scanId={scanId} />}
+        {tab === 'tree' && <TreeView scanId={scanId} root={summary.rootPath} onQueued={onQueueChanged} />}
+        {tab === 'stats' && <StatsTab scanId={scanId} onQueued={onQueueChanged} />}
+        {tab === 'filters' && <FiltersTab scanId={scanId} onQueued={onQueueChanged} />}
+        {tab === 'suggestions' && <SuggestionsTab scanId={scanId} onQueued={onQueueChanged} />}
       </div>
     </div>
   );

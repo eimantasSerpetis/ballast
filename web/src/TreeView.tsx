@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, formatBytes, formatCount, isNotFound, type ChildrenDto, type NodeDto } from './api';
+import { AddToQueueButton, ProtectedLock, RiskBadge, toQueueItem } from './QueueBits';
 
 /**
  * Lazy tree (docs/ui-design.md tree tab): expanding a folder loads exactly one
@@ -7,8 +8,8 @@ import { api, formatBytes, formatCount, isNotFound, type ChildrenDto, type NodeD
  * Breadcrumb navigation; simple scroll windowing keeps large folders smooth.
  * Slice 21: re-scoped to a results-tab body — the shell owns the outer chrome.
  */
-export default function TreeView(props: { scanId: string; root: string }) {
-  const { scanId, root } = props;
+export default function TreeView(props: { scanId: string; root: string; onQueued: () => void }) {
+  const { scanId, root, onQueued } = props;
   const [levels, setLevels] = useState<Record<string, ChildrenDto | 'loading' | 'error' | 'gone'>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['']));
   const [current, setCurrent] = useState('');
@@ -158,6 +159,24 @@ export default function TreeView(props: { scanId: string; root: string }) {
                 {node.isReparsePoint && <span className="badge link">link</span>}
                 {node.hasErrors && <span className="badge warn">⚠</span>}
                 <span className="row-size">{formatBytes(node.isDirectory ? node.totalSize : node.fileSize)}</span>
+                <span className="row-queue">
+                  {node.isProtected ? (
+                    <ProtectedLock />
+                  ) : (
+                    <>
+                      <RiskBadge risk="review" />
+                      <AddToQueueButton
+                      items={[
+                        toQueueItem(
+                          { path: node.path, isDirectory: node.isDirectory, size: node.isDirectory ? node.totalSize : node.fileSize },
+                          scanId,
+                        ),
+                      ]}
+                      onQueued={onQueued}
+                    />
+                    </>
+                  )}
+                </span>
               </div>
             ))}
           </div>

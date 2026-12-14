@@ -46,6 +46,7 @@ export default function App() {
   const [finished, setFinished] = useState<FinishedScan | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [rescanPrompt, setRescanPrompt] = useState<HistoryEntryDto | null>(null);
+  const [queueCount, setQueueCount] = useState(0);
   const doneRef = useRef(false);
 
   const refresh = useCallback(() => {
@@ -56,7 +57,16 @@ export default function App() {
     api.sessions().then(setSessions).catch(() => setSessions([]));
   }, []);
 
+  /** Sidebar badge + queue-page refresh after any add/remove/clear (slice 23). */
+  const refreshQueue = useCallback(() => {
+    api
+      .queue()
+      .then((q) => setQueueCount(q.count))
+      .catch(() => undefined);
+  }, []);
+
   useEffect(refresh, [refresh]);
+  useEffect(refreshQueue, [refreshQueue]);
 
   // Default explorer location: first drive root once targets arrive.
   useEffect(() => {
@@ -189,7 +199,7 @@ export default function App() {
       <Sidebar
         targets={targets}
         currentPath={explorerPath}
-        queueCount={0}
+        queueCount={queueCount}
         onNavigate={navigate}
         onOpenHistory={openHistory}
         onOpenQueue={() => setView('queue')}
@@ -200,9 +210,14 @@ export default function App() {
           <ExplorerView path={explorerPath} onNavigate={setExplorerPath} />
         )}
         {view === 'results' && finished !== null && (
-          <ResultsView summary={finished.summary} scanId={finished.scanId} onNewScan={newScanFromResults} />
+          <ResultsView
+            summary={finished.summary}
+            scanId={finished.scanId}
+            onNewScan={newScanFromResults}
+            onQueueChanged={refreshQueue}
+          />
         )}
-        {view === 'queue' && <QueueView />}
+        {view === 'queue' && <QueueView onChanged={refreshQueue} />}
       </div>
 
       <BottomBar

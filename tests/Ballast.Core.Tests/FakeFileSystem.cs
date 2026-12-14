@@ -76,6 +76,8 @@ public sealed class FakeFileSystem : IFileSystem
 
     public bool DirectoryExists(string path) => Find(path) is { IsDirectory: true };
 
+    public bool FileExists(string path) => Find(path) is { IsDirectory: false } node && !node.Missing;
+
     public DirectoryReadResult ReadDirectory(string path)
     {
         OnReadDirectory?.Invoke(path);

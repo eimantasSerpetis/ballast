@@ -1,4 +1,5 @@
 using Ballast.Core.Filters;
+using Ballast.Core.Platform;
 using Ballast.Core.Rules;
 using Ballast.Core.Scanning;
 using Ballast.Core.Visualization;
@@ -214,23 +215,43 @@ public sealed class ResultsService
         }
 
         var evaluated = RuleEngine.Evaluate(result.Root, _rules, asOfUtc ?? DateTimeOffset.UtcNow, _protectedPaths);
-        var groups = evaluated.Select(s => new Dtos.SuggestionGroupDto(
+        var groups = new List<Dtos.SuggestionGroupDto>();
+        foreach (var s in evaluated)
+        {
+            groups.Add(ToGroup(s));
+        }
+
+        return new Dtos.SuggestionsDto(TotalBytes: groups.Sum(g => g.TotalBytes), Groups: groups);
+    }
+
+    private Dtos.SuggestionGroupDto ToGroup(Suggestion s)
+    {
+        var items = new List<Dtos.SuggestionItemDto>(s.Items.Count);
+        foreach (var item in s.Items)
+        {
+            var evidence = new List<Dtos.SuggestionEvidenceDto>(item.Evidence.Count);
+            foreach (var e in item.Evidence)
+            {
+                evidence.Add(new Dtos.SuggestionEvidenceDto(e.FilePath, e.Bytes, e.ModifiedUtc));
+            }
+
+            items.Add(new Dtos.SuggestionItemDto(
+                Path: item.FullPath,
+                IsDirectory: item.IsDirectory,
+                Bytes: item.Bytes,
+                EvidenceCount: item.EvidenceCount,
+                Evidence: evidence,
+                IsProtected: ProtectedPathCheck.IsProtected(item.FullPath, _protectedPaths)));
+        }
+
+        return new Dtos.SuggestionGroupDto(
             RuleId: s.Rule.Id,
             Category: s.Rule.Category,
             Description: s.Rule.Description,
             Risk: s.Rule.Risk.ToString().ToLowerInvariant(),
             Explanation: s.Explanation,
             TotalBytes: s.TotalBytes,
-            Items: s.Items.Select(i => new Dtos.SuggestionItemDto(
-                Path: i.FullPath,
-                IsDirectory: i.IsDirectory,
-                Bytes: i.Bytes,
-                EvidenceCount: i.EvidenceCount,
-                Evidence: i.Evidence.Select(e => new Dtos.SuggestionEvidenceDto(e.FilePath, e.Bytes, e.ModifiedUtc)).ToList()))
-            .ToList()))
-            .ToList();
-
-        return new Dtos.SuggestionsDto(TotalBytes: groups.Sum(g => g.TotalBytes), Groups: groups);
+            Items: items);
     }
 
     private static void WalkBelow(SizeNode root, Action<SizeNode> visit)
@@ -247,7 +268,7 @@ public sealed class ResultsService
         }
     }
 
-    private static Dtos.ResultRowDto ToRow(SizeNode node, bool isFiles)
+    private Dtos.ResultRowDto ToRow(SizeNode node, bool isFiles)
     {
         var category = isFiles && !node.IsDirectory
             ? ExtensionCategoryClassifier.DisplayName(ExtensionCategoryClassifier.Classify(node.Name))
@@ -259,6 +280,7 @@ public sealed class ResultsService
             Size: node.TotalSize,
             ModifiedUtc: node.ModifiedUtc,
             Category: category,
-            IsReparsePoint: node.IsReparsePoint);
+            IsReparsePoint: node.IsReparsePoint,
+            IsProtected: ProtectedPathCheck.IsProtected(node.FullPath, _protectedPaths));
     }
 }

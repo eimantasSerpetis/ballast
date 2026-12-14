@@ -58,10 +58,15 @@ var scanHost = new ScanHost(
 
 builder.Services.AddSingleton(scanHost);
 builder.Services.AddSingleton(new TargetsService(PlatformServices.Instance, store, history));
-builder.Services.AddSingleton(new TreeService());
+builder.Services.AddSingleton(new TreeService(PlatformServices.Instance.GetProtectedPaths()));
 builder.Services.AddSingleton(new ExplorerService(RealFileSystem.Instance));
 builder.Services.AddSingleton(new ResultsService(
     RuleSetLoader.LoadEmbedded(), PlatformServices.Instance.GetProtectedPaths()));
+
+// Cross-scan cleanup queue (slice 23): persists to %LOCALAPPDATA%\Ballast\queue.json,
+// survives restarts, protected paths rejected server-side (Brief §6).
+builder.Services.AddSingleton(new QueueService(
+    BallastPaths.QueuePath, RealFileSystem.Instance, PlatformServices.Instance.GetProtectedPaths()));
 
 var app = builder.Build();
 
@@ -228,6 +233,35 @@ app.MapGet("/api/scan/{id}/filter", (
 
 app.MapGet("/api/scan/{id}/suggestions", (string id, ScanHost host, ResultsService results) =>
     ServeFinishedTree(id, host, session => Results.Json(results.GetSuggestions(session.Result)!)));
+
+// Slice 23: cleanup queue. Read + add/remove/clear only — nothing here deletes or
+// mutates anything on disk; the queue service's sole file write is under
+// %LOCALAPPDATA%\Ballast. Delete endpoints arrive with slice 24.
+app.MapGet("/api/queue", (QueueService queue) =>
+{
+    var (count, entries) = queue.List();
+    return Results.Json(new Dtos.QueueDto(count, entries));
+});
+
+app.MapPost("/api/queue/add", (Dtos.QueueItemDto[]? items, QueueService queue) =>
+{
+    var outcomes = queue.Add(items);
+    return Results.Json(new Dtos.QueueAddResultDto(
+        outcomes.Count(o => o.Outcome == "added"),
+        outcomes.Select(o => new Dtos.QueueAddOutcomeDto(o.Path, o.Outcome, o.Reason)).ToList()));
+});
+
+app.MapPost("/api/queue/remove", (Dtos.QueueRemoveRequest? request, QueueService queue) =>
+{
+    queue.Remove(request?.Paths);
+    return Results.NoContent();
+});
+
+app.MapPost("/api/queue/clear", (QueueService queue) =>
+{
+    queue.Clear();
+    return Results.NoContent();
+});
 
 async IAsyncEnumerable<SseItem<string>> StreamProgress(ScanHost host, string id, [EnumeratorCancellation] CancellationToken ct)
 {

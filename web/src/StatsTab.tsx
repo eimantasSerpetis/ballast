@@ -9,6 +9,7 @@ import {
   type LargestDto,
   type StatsDto,
 } from './api';
+import { AddToQueueButton, ProtectedLock, RiskBadge, toQueueItem } from './QueueBits';
 
 /**
  * Stats tab (slice 22): totals row, extension-category distribution bars with category
@@ -18,8 +19,8 @@ import {
 
 const TOP_OPTIONS = [25, 50, 100, 250, 500, 1000];
 
-export default function StatsTab(props: { scanId: string }) {
-  const { scanId } = props;
+export default function StatsTab(props: { scanId: string; onQueued: () => void }) {
+  const { scanId, onQueued } = props;
   const [stats, setStats] = useState<StatsDto | null>(null);
   const [statsError, setStatsError] = useState<string | null>(null);
   const [kind, setKind] = useState<'file' | 'folder'>('file');
@@ -136,8 +137,21 @@ export default function StatsTab(props: { scanId: string }) {
                 {r.name}
                 {r.isReparsePoint && <span className="badge link">link</span>}
               </span>
+              <span className="col-risk">
+                <RiskBadge risk="review" />
+              </span>
               <span className="col-size">{formatBytes(r.size)}</span>
               <span className="col-mod">{formatRelative(r.modifiedUtc)}</span>
+              <span className="col-action">
+                {r.isProtected ? (
+                  <ProtectedLock />
+                ) : (
+                  <AddToQueueButton
+                    items={[toQueueItem(r, scanId)]}
+                    onQueued={onQueued}
+                  />
+                )}
+              </span>
             </div>
           ))}
         </div>

@@ -14,6 +14,8 @@ public sealed class RealFileSystem : IFileSystem
 
     public bool DirectoryExists(string path) => Directory.Exists(path);
 
+    public bool FileExists(string path) => File.Exists(path);
+
     public DirectoryReadResult ReadDirectory(string path)
     {
         if (File.Exists(path))
