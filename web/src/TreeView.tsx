@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, formatBytes, formatCount, type ChildrenDto, type NodeDto } from './api';
+import { api, formatBytes, formatCount, isNotFound, type ChildrenDto, type NodeDto } from './api';
 
 /**
  * Lazy tree (docs/ui-design.md tree tab): expanding a folder loads exactly one
@@ -9,7 +9,7 @@ import { api, formatBytes, formatCount, type ChildrenDto, type NodeDto } from '.
  */
 export default function TreeView(props: { scanId: string; root: string }) {
   const { scanId, root } = props;
-  const [levels, setLevels] = useState<Record<string, ChildrenDto | 'loading' | 'error'>>({});
+  const [levels, setLevels] = useState<Record<string, ChildrenDto | 'loading' | 'error' | 'gone'>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['']));
   const [current, setCurrent] = useState('');
 
@@ -22,7 +22,7 @@ export default function TreeView(props: { scanId: string; root: string }) {
       api
         .children(scanId, path)
         .then((level) => setLevels((prev) => ({ ...prev, [path]: level })))
-        .catch(() => setLevels((prev) => ({ ...prev, [path]: 'error' })));
+        .catch((e: unknown) => setLevels((prev) => ({ ...prev, [path]: isNotFound(e) ? 'gone' : 'error' })));
     },
     [scanId],
   );
@@ -112,7 +112,7 @@ export default function TreeView(props: { scanId: string; root: string }) {
   const visible = rows.slice(start, end);
 
   const rootLevel = levels[''];
-  const isObj = (l: ChildrenDto | 'loading' | 'error' | undefined): l is ChildrenDto =>
+  const isObj = (l: ChildrenDto | 'loading' | 'error' | 'gone' | undefined): l is ChildrenDto =>
     typeof l === 'object';
 
   return (
@@ -166,6 +166,7 @@ export default function TreeView(props: { scanId: string; root: string }) {
         {rows.length === 0 && (
           <p className="empty">
             {rootLevel === 'error' ? 'Could not load the scan result.' :
+             rootLevel === 'gone' ? 'These results are no longer in memory (the host restarted or the scan tree was evicted) — rescan from the sidebar history.' :
              rootLevel === 'loading' ? 'Loading…' :
              'This folder is empty.'}
           </p>

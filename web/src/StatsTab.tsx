@@ -5,6 +5,7 @@ import {
   formatBytes,
   formatCount,
   formatRelative,
+  isNotFound,
   type LargestDto,
   type StatsDto,
 } from './api';
@@ -20,7 +21,7 @@ const TOP_OPTIONS = [25, 50, 100, 250, 500, 1000];
 export default function StatsTab(props: { scanId: string }) {
   const { scanId } = props;
   const [stats, setStats] = useState<StatsDto | null>(null);
-  const [statsError, setStatsError] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
   const [kind, setKind] = useState<'file' | 'folder'>('file');
   const [top, setTop] = useState(100);
   const [largest, setLargest] = useState<LargestDto | null>(null);
@@ -30,7 +31,7 @@ export default function StatsTab(props: { scanId: string }) {
     api
       .stats(scanId)
       .then(setStats)
-      .catch(() => setStatsError(true));
+      .catch((e: unknown) => setStatsError(isNotFound(e) ? 'gone' : 'error'));
   }, [scanId]);
 
   useEffect(() => {
@@ -41,7 +42,14 @@ export default function StatsTab(props: { scanId: string }) {
       .catch(() => setLargest(null));
   }, [scanId, kind, top]);
 
-  if (statsError) return <p className="empty">Could not load the scan statistics.</p>;
+  if (statsError !== null)
+    return (
+      <p className="empty">
+        {statsError === 'gone'
+          ? 'These results are no longer in memory (the host restarted or the scan tree was evicted) — rescan from the sidebar history.'
+          : 'Could not load the scan statistics.'}
+      </p>
+    );
   if (!stats) return <p className="empty">Loading…</p>;
 
   const totalBytes = Math.max(1, stats.totalBytes);

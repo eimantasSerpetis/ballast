@@ -126,7 +126,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       // non-JSON error body — keep the status text
     }
-    throw new Error(message);
+    const error = new Error(message) as Error & { status?: number };
+    error.status = response.status;
+    throw error;
   }
   if (response.status === 204) return undefined as T;
   // 202 Accepted (and other empty bodies) must not be parsed as JSON.
@@ -169,6 +171,11 @@ export const api = {
   },
   suggestions: (scanId: string) => request<SuggestionsDto>(`/api/scan/${encodeURIComponent(scanId)}/suggestions`),
 };
+
+/** True when a failed request was a 404 (unknown scan id / evicted tree / unknown path). */
+export function isNotFound(e: unknown): boolean {
+  return (e as { status?: number } | null)?.status === 404;
+}
 
 const units = ['B', 'KB', 'MB', 'GB', 'TB'];
 

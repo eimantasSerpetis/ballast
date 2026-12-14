@@ -38,7 +38,7 @@ interface FinishedScan {
 export default function App() {
   const [view, setView] = useState<View>('explorer');
   const [targets, setTargets] = useState<TargetsDto | null>(null);
-  const [sessions, setSessions] = useState<SessionDto[]>([]);
+  const [, setSessions] = useState<SessionDto[]>([]);
   const [explorerPath, setExplorerPath] = useState<string | null>(null);
   const [scan, setScan] = useState<ActiveScan | null>(null);
   const [progress, setProgress] = useState<ProgressDto | null>(null);
@@ -139,35 +139,42 @@ export default function App() {
     api.cancelScan(scan.scanId).catch(() => setCancelling(false));
   }, [scan]);
 
-  /** History row click: reopen retained results, otherwise offer a rescan. */
-  const openHistory = useCallback(
-    (entry: HistoryEntryDto) => {
-      // Retained = a tree is still in memory (cancelled scans keep a partial tree).
-      const match = sessions.find(
-        (s) => s.hasTree && (s.status === 'completed' || s.status === 'cancelled') && samePath(s.path, entry.path),
-      );
-      if (match !== undefined) {
-        setFinished({
-          scanId: match.scanId,
-          summary: {
-            status: match.status,
-            rootPath: match.path,
-            files: match.files,
-            directories: match.folders,
-            reparsePoints: 0,
-            errors: 0,
-            totalBytes: match.bytes,
-            elapsedSeconds: match.elapsedSeconds,
-            errorMessage: null,
-          },
-        });
-        setView('results');
-      } else {
-        setRescanPrompt(entry);
-      }
-    },
-    [sessions],
-  );
+  /** History row click: reopen retained results, otherwise offer a rescan.
+   *  Sessions are re-fetched first — the in-memory list can be stale after a host
+   *  restart (old scanIds would make every tab request 404). */
+  const openHistory = useCallback((entry: HistoryEntryDto) => {
+    api.sessions()
+      .then((fresh) => {
+        setSessions(fresh);
+        // Retained = a tree is still in memory (cancelled scans keep a partial tree).
+        const match = fresh.find(
+          (s) =>
+            s.hasTree &&
+            (s.status === 'completed' || s.status === 'cancelled') &&
+            samePath(s.path, entry.path),
+        );
+        if (match !== undefined) {
+          setFinished({
+            scanId: match.scanId,
+            summary: {
+              status: match.status,
+              rootPath: match.path,
+              files: match.files,
+              directories: match.folders,
+              reparsePoints: 0,
+              errors: 0,
+              totalBytes: match.bytes,
+              elapsedSeconds: match.elapsedSeconds,
+              errorMessage: null,
+            },
+          });
+          setView('results');
+        } else {
+          setRescanPrompt(entry);
+        }
+      })
+      .catch(() => setRescanPrompt(entry));
+  }, []);
 
   const newScanFromResults = useCallback(
     (rootPath: string) => {

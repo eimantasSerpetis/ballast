@@ -5,6 +5,7 @@ import {
   formatBytes,
   formatCount,
   formatRelative,
+  isNotFound,
   type FilterResultDto,
   type FilterQuery,
   type StatsDto,
@@ -17,7 +18,7 @@ import {
  */
 export default function FiltersTab(props: { scanId: string }) {
   const { scanId } = props;
-  const [stats, setStats] = useState<StatsDto | null>(null);
+  const [stats, setStats] = useState<StatsDto | 'gone' | 'error' | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [minSizeMb, setMinSizeMb] = useState('');
   const [maxSizeMb, setMaxSizeMb] = useState('');
@@ -25,12 +26,11 @@ export default function FiltersTab(props: { scanId: string }) {
   const [before, setBefore] = useState('');
   const [result, setResult] = useState<FilterResultDto | null>(null);
   const [error, setError] = useState<string | null>(null);
-
   useEffect(() => {
     api
       .stats(scanId)
       .then(setStats)
-      .catch(() => setStats(null));
+      .catch((e: unknown) => setStats(isNotFound(e) ? 'gone' : 'error'));
   }, [scanId]);
 
   const run = (q: FilterQuery) => {
@@ -38,9 +38,9 @@ export default function FiltersTab(props: { scanId: string }) {
     api
       .filter(scanId, q)
       .then((r) => setResult(r))
-      .catch((e: Error) => {
+      .catch((e: unknown) => {
         setResult(null);
-        setError(e.message);
+        setError(isNotFound(e) ? 'gone' : e instanceof Error ? e.message : String(e));
       });
   };
 
@@ -70,7 +70,14 @@ export default function FiltersTab(props: { scanId: string }) {
   return (
     <div className="filters-tab">
       <h2>Extensions</h2>
-      {stats === null ? (
+      {stats === 'gone' ? (
+        <p className="empty">
+          These results are no longer in memory (the host restarted or the scan tree was evicted) — rescan from the
+          sidebar history.
+        </p>
+      ) : stats === 'error' ? (
+        <p className="empty">Could not load extensions.</p>
+      ) : stats === null ? (
         <p className="empty">Loading extensions…</p>
       ) : stats.topExtensions.length === 0 ? (
         <p className="empty">No files with known extensions in this scan.</p>
@@ -135,7 +142,9 @@ export default function FiltersTab(props: { scanId: string }) {
 
       {error && (
         <p className="empty" role="alert">
-          Filter failed: {error}
+          {error === 'gone'
+            ? 'These results are no longer in memory (the host restarted or the scan tree was evicted) — rescan from the sidebar history.'
+            : `Filter failed: ${error}`}
         </p>
       )}
 

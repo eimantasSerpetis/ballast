@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, formatBytes, formatCount, type SuggestionsDto } from './api';
+import { api, formatBytes, formatCount, isNotFound, type SuggestionsDto } from './api';
 
 /**
  * Suggestions tab (slice 22): rule-engine output grouped by rule, risk badges
@@ -10,17 +10,24 @@ import { api, formatBytes, formatCount, type SuggestionsDto } from './api';
 export default function SuggestionsTab(props: { scanId: string }) {
   const { scanId } = props;
   const [data, setData] = useState<SuggestionsDto | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'gone' | 'error' | null>(null);
 
   useEffect(() => {
     setData(null);
     api
       .suggestions(scanId)
       .then(setData)
-      .catch(() => setError(true));
+      .catch((e: unknown) => setError(isNotFound(e) ? 'gone' : 'error'));
   }, [scanId]);
 
-  if (error) return <p className="empty">Could not load suggestions.</p>;
+  if (error !== null)
+    return (
+      <p className="empty">
+        {error === 'gone'
+          ? 'These results are no longer in memory (the host restarted or the scan tree was evicted) — rescan from the sidebar history.'
+          : 'Could not load suggestions.'}
+      </p>
+    );
   if (!data) return <p className="empty">Loading…</p>;
   if (data.groups.length === 0) {
     return (
