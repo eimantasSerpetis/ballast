@@ -133,6 +133,6 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 
 ## Current state
 
-- Done: slices 00–10, 13, 14, 15, 19 (React UI prototype, decision 51).
-- Next: owner records the GO/NO-GO verdict in `docs/decisions.md` → then slices 16–18 (Avalonia, NO-GO) or a React cutover re-slice (GO); slice 11 (MFT scan) follows release v0.2.0 (decision 50).
+- Done: slices 00–10, 13, 14, 15, 19 (React UI prototype).
+- Next: React cutover slices 20–28 (decisions 57/58); Avalonia slices 16–18 cancelled (tombstoned). Start with slice 20. Slice 11 (MFT scan) follows v0.2.0 (slice 28).
 - Per-slice delivery details live in the slice files' Done notes — not here. Commands live in `AGENTS.md` — not here.

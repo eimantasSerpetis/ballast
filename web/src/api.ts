@@ -81,7 +81,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error(message);
   }
   if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  // 202 Accepted (and other empty bodies) must not be parsed as JSON.
+  const text = await response.text();
+  return (text.length > 0 ? JSON.parse(text) : undefined) as T;
 }
 
 export const api = {

@@ -12,4 +12,8 @@ Parked ideas, not scheduled. Promote into `scope.md` (MVP or Later) when accepte
 - Coupling to keep in mind (not an idea, a reminder): `MainViewModel.QueueTabIndex = 4` assumes the Treemap tab stays at index 1 in `MainView.axaml` (slice 09 fills the existing placeholder, does not move it). If tab order ever changes, update the constant.
 - AppData/Temp as home-screen quick scan targets (rejected in decision 47 — suggestion-engine territory; revisit if owners ask)
 - Icon library/font package (rejected in decision 48 — inline vector icons suffice; revisit if the inline set grows unmaintainable)
-- README screenshots / release-note images (candidate for a future release slice)
+- README screenshots / release-note images (candidate for slice 28)
+- Dark mode (CSS-variable token foundation from slice 21 makes it a token swap)
+- Explorer "show hidden/system files" toggle
+- Treemap port to the React UI (Core layout math stays tested and unused until then; decision 58 defers it)
+- Auto-open the browser in `--web` mode (decision 51 cutover polish; slice 27 keeps it manual for now)
