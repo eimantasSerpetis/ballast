@@ -1,5 +1,25 @@
 // Typed client for the Ballast.WebApi prototype API (mirrors Ballast.WebApi/Dtos.cs).
-// Read-only by construction: no endpoint here mutates or deletes anything.
+// Slice 24: destructive calls send the session confirm header + confirmed=true payload
+// (Brief §6 transport); the token is injected into index.html by the host and never
+// exposed over any JSON route. There is no CORS — same-origin only.
+declare global {
+  interface Window {
+    __ballastConfirm?: string;
+  }
+}
+
+/** Session confirm token (injected by the host into served HTML). */
+export function confirmToken(): string | undefined {
+  return window.__ballastConfirm;
+}
+
+function confirmHeaders(): Record<string, string> {
+  const token = confirmToken();
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { 'X-Ballast-Confirm': token } : {}),
+  };
+}
 
 export interface QuickTargetDto {
   label: string;
@@ -187,6 +207,28 @@ export const api = {
       body: JSON.stringify({ paths }),
     }),
   queueClear: () => request<void>('/api/queue/clear', { method: 'POST' }),
+  // --- Slice 24: safe delete (guarded destructive chain) ---
+  /** Read-only review step: totals, per-risk breakdown, permanent gate, missing report. */
+  queueDryRun: () => request<QueueDryRunDto>('/api/queue/dry-run', { method: 'POST' }),
+  queueDelete: (paths: string[], permanent: boolean) =>
+    request<QueueDeleteResultDto>('/api/queue/delete', {
+      method: 'POST',
+      headers: confirmHeaders(),
+      body: JSON.stringify({ paths, confirmed: true, permanent }),
+    }),
+  queueDeleteAll: (permanent: boolean) =>
+    request<QueueDeleteResultDto>('/api/queue/delete-all', {
+      method: 'POST',
+      headers: confirmHeaders(),
+      body: JSON.stringify({ paths: null, confirmed: true, permanent }),
+    }),
+  queueUndo: () =>
+    request<QueueDeleteResultDto>('/api/queue/undo', {
+      method: 'POST',
+      headers: confirmHeaders(),
+      body: JSON.stringify({ confirmed: true }),
+    }),
+  queueLog: (tail = 200) => request<QueueLogEntryDto[]>(`/api/queue/log?tail=${tail}`),
 };
 
 /** True when a failed request was a 404 (unknown scan id / evicted tree / unknown path). */
@@ -368,6 +410,64 @@ export interface FilterQuery {
   maxSizeMb: number | null;
   after: string | null;
   before: string | null;
+}
+
+// --- Slice 24: safe delete (guarded destructive chain) ---
+
+export interface QueueDryRunTotalsDto {
+  totalCount: number;
+  totalBytes: number;
+  safeCount: number;
+  safeBytes: number;
+  reviewCount: number;
+  reviewBytes: number;
+  riskyCount: number;
+  riskyBytes: number;
+}
+
+export interface QueueDryRunItemDto {
+  path: string;
+  isDirectory: boolean;
+  bytes: number;
+  risk: Risk;
+  /** Why the item sits in the permanent gate (quota pre-check); null otherwise. */
+  reason: string | null;
+}
+
+export interface QueueDryRunDto {
+  totals: QueueDryRunTotalsDto;
+  trashItems: QueueDryRunItemDto[];
+  permanentItems: QueueDryRunItemDto[];
+  missingItems: QueueDryRunItemDto[];
+}
+
+/** "recycled" | "permanent" | "restored" | "failed" | "missing". */
+export type QueueResultStatus = 'recycled' | 'permanent' | 'restored' | 'failed' | 'missing';
+
+export interface QueueResultRow {
+  path: string;
+  isDirectory: boolean;
+  bytes: number;
+  status: QueueResultStatus;
+  error: string | null;
+  trashDestination: string | null;
+}
+
+export interface QueueDeleteResultDto {
+  freedBytes: number;
+  canUndo: boolean;
+  results: QueueResultRow[];
+}
+
+export interface QueueLogEntryDto {
+  timestampUtc: string;
+  fullPath: string;
+  isDirectory: boolean;
+  bytes: number;
+  method: 'trash' | 'permanent' | 'restore';
+  trashDestination: string | null;
+  success: boolean;
+  error: string | null;
 }
 
 /** Category token → CSS color variable (tokens.css, decision 58). */

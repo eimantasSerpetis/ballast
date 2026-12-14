@@ -57,6 +57,16 @@ public sealed class QueueService
         }
     }
 
+    /// <summary>Raw entries + per-entry missing flag, for the slice-24 delete chain (same re-verification as <see cref="List"/>).</summary>
+    public IReadOnlyList<(QueueEntry Entry, bool Missing)> ListWithFlags()
+    {
+        lock (_lock)
+        {
+            var entries = Load();
+            return [.. entries.Select(e => (e, !Exists(e)))];
+        }
+    }
+
     /// <summary>
     /// Adds items in request order. Dedupe is by path (case-insensitive): re-adding an
     /// existing path is a no-op reported as "duplicate". Protected paths are rejected

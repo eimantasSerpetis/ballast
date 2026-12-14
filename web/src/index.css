@@ -575,3 +575,50 @@ button.danger {
 }
 button.danger:hover:not(:disabled) { background: var(--risk-risky); color: #fff; }
 button.danger:disabled { opacity: 0.4; cursor: default; }
+
+/* --- Slice 24: safe delete — review, confirmation dialog, results, log --- */
+
+.queue-actions { display: flex; gap: var(--sp-2); }
+.queue-delete {
+  height: 26px; padding: 0 var(--sp-2); margin-right: var(--sp-1);
+  border: 1px solid var(--risk-risky); border-radius: var(--radius-sm);
+  background: transparent; color: var(--risk-risky);
+  cursor: pointer; font-size: var(--text-xs);
+}
+.queue-delete:hover:not(:disabled) { background: var(--risk-risky); color: #fff; }
+.queue-delete:disabled { opacity: 0.4; cursor: default; }
+
+.queue-review-bar { display: flex; align-items: center; gap: var(--sp-3); }
+.queue-review-hint { font-size: var(--text-xs); color: var(--fg-muted); }
+
+.queue-review h2, .queue-results h2 {
+  font-size: var(--text-sm); text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--fg-muted); margin: var(--sp-2) 0 var(--sp-1);
+}
+.queue-totals { font-size: var(--text-sm); margin: 0 0 var(--sp-2); }
+.queue-section { margin: var(--sp-2) 0; }
+.queue-section h3 { font-size: var(--text-sm); margin: 0 0 var(--sp-1); }
+.queue-missing h3 { color: var(--fg-muted); }
+.queue-permanent { border: 1px solid var(--risk-risky); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); }
+.queue-permanent h3 { color: var(--risk-risky); }
+.queue-warning { color: var(--risk-risky); font-size: var(--text-sm); }
+.queue-path-list { list-style: none; margin: 0; padding: 0; font-size: var(--text-sm); }
+.queue-path-list li { padding: 2px 0; word-break: break-all; }
+.queue-path-list .badge { margin-right: var(--sp-2); }
+.queue-reason { display: block; color: var(--fg-muted); font-size: var(--text-xs); }
+.queue-perm-confirm { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); font-size: var(--text-sm); }
+.queue-perm-confirm input { accent-color: var(--risk-risky); cursor: pointer; }
+.queue-error { color: var(--risk-risky); font-size: var(--text-sm); margin: 0; }
+.col-detail { color: var(--fg-muted); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.badge.status-recycled { color: var(--risk-safe); border-color: var(--risk-safe); }
+.badge.status-permanent { color: var(--risk-risky); border-color: var(--risk-risky); }
+.badge.status-restored { color: var(--accent, #2563eb); border-color: var(--accent, #2563eb); }
+.badge.status-failed { color: var(--threshold-warn); border-color: var(--threshold-warn); }
+.badge.status-missing { color: var(--fg-muted); border-color: var(--border); }
+
+.dialog-wide { max-width: 640px; max-height: 80vh; overflow-y: auto; }
+.log-table { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-xs); margin-bottom: var(--sp-3); }
+.log-row { display: grid; grid-template-columns: 150px 70px 1fr auto; gap: var(--sp-2); align-items: baseline; }
+.log-row.log-failed { color: var(--risk-risky); }
+.log-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,18 +1,52 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, formatBytes, formatCount, formatRelative, type QueueDto } from './api';
+import {
+  api,
+  formatBytes,
+  formatCount,
+  formatRelative,
+  samePath,
+  type QueueDeleteResultDto,
+  type QueueDryRunDto,
+  type QueueDryRunItemDto,
+  type QueueDto,
+  type QueueLogEntryDto,
+  type QueueResultStatus,
+} from './api';
 import { RiskBadge } from './QueueBits';
 
 /**
- * Cleanup queue page (slice 23): cross-scan entries collected from multiple scans —
- * path, size (at add time), risk badge, source scan, missing badge. Per-item
- * [Remove], [Clear all], and a live count via the sidebar badge. Nothing here
- * deletes anything on disk — deletion is slice 24; the queue only manages entries.
+ * Cleanup queue page (slice 24): cross-scan entries + the full safe-delete chain.
+ * Dry-run review (quota-aware) → confirmation dialog with risk-summary totals,
+ * permanent-gate items and the missing report → guarded delete (per-item or all) →
+ * per-item results → undo last batch → action-log view. All destructive calls send
+ * the session confirm header + confirmed=true; the server re-checks everything
+ * (Brief §6). Numbers shown in the dialog come from the server's dry-run DTO —
+ * never recomputed client-side.
  */
+
+/** One delete/confirm target: the whole queue or a single path. */
+type DialogTarget = { kind: 'all' } | { kind: 'one'; path: string };
+
+const STATUS_LABEL: Record<QueueResultStatus, string> = {
+  recycled: 'recycled',
+  permanent: 'permanent',
+  restored: 'restored',
+  failed: 'failed',
+  missing: 'missing',
+};
+
 export default function QueueView(props: { onChanged: () => void }) {
   const { onChanged } = props;
   const [queue, setQueue] = useState<QueueDto | null>(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [dryRun, setDryRun] = useState<QueueDryRunDto | null>(null);
+  const [dialog, setDialog] = useState<DialogTarget | null>(null);
+  const [permanentChecked, setPermanentChecked] = useState(false);
+  const [results, setResults] = useState<QueueDeleteResultDto | null>(null);
+  const [resultsKind, setResultsKind] = useState<'delete' | 'undo'>('delete');
+  const [log, setLog] = useState<QueueLogEntryDto[] | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api
@@ -50,6 +84,103 @@ export default function QueueView(props: { onChanged: () => void }) {
       .finally(() => setBusy(false));
   };
 
+  /** Fresh dry-run, then open the confirmation dialog over its server-computed numbers. */
+  const openConfirm = (target: DialogTarget) => {
+    if (busy) return;
+    setBusy(true);
+    setPermanentChecked(false);
+    setActionError(null);
+    api
+      .queueDryRun()
+      .then((review) => {
+        setDryRun(review);
+        setDialog(target);
+      })
+      .catch((e: unknown) => setActionError(String(e instanceof Error ? e.message : e)))
+      .finally(() => setBusy(false));
+  };
+
+  const runReview = () => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
+    api
+      .queueDryRun()
+      .then((review) => setDryRun(review))
+      .catch((e: unknown) => setActionError(String(e instanceof Error ? e.message : e)))
+      .finally(() => setBusy(false));
+  };
+
+  /** The rows the dialog shows: the whole dry-run, or only the one path (same server DTO). */
+  const dialogRows = (review: QueueDryRunDto, target: DialogTarget) => {
+    if (target.kind === 'all') return review;
+    const keep = (i: QueueDryRunItemDto) => samePath(i.path, target.path);
+    return {
+      ...review,
+      totals: {
+        ...review.totals,
+        totalCount: review.trashItems.filter(keep).length
+          + review.permanentItems.filter(keep).length
+          + review.missingItems.filter(keep).length,
+        totalBytes:
+          review.trashItems.filter(keep).reduce((s, i) => s + i.bytes, 0)
+          + review.permanentItems.filter(keep).reduce((s, i) => s + i.bytes, 0)
+          + review.missingItems.filter(keep).reduce((s, i) => s + i.bytes, 0),
+      },
+      trashItems: review.trashItems.filter(keep),
+      permanentItems: review.permanentItems.filter(keep),
+      missingItems: review.missingItems.filter(keep),
+    };
+  };
+
+  const confirmDelete = (permanent: boolean) => {
+    if (busy || dialog === null) return;
+    setBusy(true);
+    setActionError(null);
+    const call =
+      dialog.kind === 'all'
+        ? api.queueDeleteAll(permanent)
+        : api.queueDelete([dialog.path], permanent);
+    call
+      .then((result) => {
+        setDialog(null);
+        setResultsKind('delete');
+        setResults(result);
+        setQueue(null);
+        load();
+        onChanged();
+      })
+      .catch((e: unknown) => setActionError(String(e instanceof Error ? e.message : e)))
+      .finally(() => setBusy(false));
+  };
+
+  const undo = () => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
+    api
+      .queueUndo()
+      .then((result) => {
+        setResultsKind('undo');
+        setResults(result);
+        setQueue(null);
+        load();
+      })
+      .catch((e: unknown) => setActionError(String(e instanceof Error ? e.message : e)))
+      .finally(() => setBusy(false));
+  };
+
+  const openLog = () => {
+    if (busy) return;
+    setBusy(true);
+    setActionError(null);
+    api
+      .queueLog()
+      .then(setLog)
+      .catch((e: unknown) => setActionError(String(e instanceof Error ? e.message : e)))
+      .finally(() => setBusy(false));
+  };
+
   if (error)
     return (
       <div className="queue-page">
@@ -79,10 +210,28 @@ export default function QueueView(props: { onChanged: () => void }) {
             from all scans
           </p>
         </div>
-        <button className="danger" onClick={clearAll} disabled={busy || queue.count === 0}>
-          Clear all
-        </button>
+        <div className="queue-actions">
+          <button onClick={openLog} disabled={busy}>
+            Open log
+          </button>
+          <button onClick={clearAll} disabled={busy || queue.count === 0} title="Remove all entries from the queue (deletes nothing)">
+            Clear all
+          </button>
+          <button
+            className="danger"
+            onClick={() => openConfirm({ kind: 'all' })}
+            disabled={busy || queue.count === 0}
+          >
+            Delete all…
+          </button>
+        </div>
       </div>
+
+      {actionError && (
+        <p className="queue-error" role="alert">
+          {actionError}
+        </p>
+      )}
 
       {queue.count === 0 ? (
         <p className="empty">
@@ -90,43 +239,272 @@ export default function QueueView(props: { onChanged: () => void }) {
           scan tree with [+] — the queue survives host restarts.
         </p>
       ) : (
-        <div className="result-table queue-table">
-          <div className="result-head">
-            <span className="col-name">Path</span>
-            <span className="col-risk">Risk</span>
-            <span className="col-size">Size</span>
-            <span className="col-scan">Source scan</span>
-            <span className="col-mod">Added</span>
-            <span className="col-action" aria-label="Actions" />
-          </div>
-          {queue.entries.map((e) => (
-            <div key={e.path} className={`result-row ${e.isDirectory ? 'dir' : 'file'}`} title={e.path}>
-              <span className="col-name">
-                {e.isDirectory && <span className="badge muted">folder</span>}
-                <span className="queue-path">{e.path}</span>
-                {e.missing && (
-                  <span className="badge missing" title="This path no longer exists on disk (checked when the queue is listed)">
-                    missing
-                  </span>
-                )}
-              </span>
-              <span className="col-risk">
-                <RiskBadge risk={e.risk} />
-              </span>
-              <span className="col-size">{formatBytes(e.bytes)}</span>
-              <span className="col-scan queue-scan" title={e.sourceScanId === '' ? 'unknown' : e.sourceScanId}>
-                {e.sourceScanId === '' ? '—' : `…${e.sourceScanId.slice(-8)}`}
-              </span>
-              <span className="col-mod">{formatRelative(e.addedUtc)}</span>
-              <span className="col-action">
-                <button className="queue-remove" onClick={() => remove(e.path)} disabled={busy} title="Remove from queue">
-                  ✕
-                </button>
-              </span>
+        <>
+          <div className="result-table queue-table">
+            <div className="result-head">
+              <span className="col-name">Path</span>
+              <span className="col-risk">Risk</span>
+              <span className="col-size">Size</span>
+              <span className="col-scan">Source scan</span>
+              <span className="col-mod">Added</span>
+              <span className="col-action" aria-label="Actions" />
             </div>
-          ))}
+            {queue.entries.map((e) => (
+              <div key={e.path} className={`result-row ${e.isDirectory ? 'dir' : 'file'}`} title={e.path}>
+                <span className="col-name">
+                  {e.isDirectory && <span className="badge muted">folder</span>}
+                  <span className="queue-path">{e.path}</span>
+                  {e.missing && (
+                    <span
+                      className="badge missing"
+                      title="This path no longer exists on disk (checked when the queue is listed)"
+                    >
+                      missing
+                    </span>
+                  )}
+                </span>
+                <span className="col-risk">
+                  <RiskBadge risk={e.risk} />
+                </span>
+                <span className="col-size">{formatBytes(e.bytes)}</span>
+                <span className="col-scan queue-scan" title={e.sourceScanId === '' ? 'unknown' : e.sourceScanId}>
+                  {e.sourceScanId === '' ? '—' : `…${e.sourceScanId.slice(-8)}`}
+                </span>
+                <span className="col-mod">{formatRelative(e.addedUtc)}</span>
+                <span className="col-action">
+                  <button
+                    className="queue-delete"
+                    onClick={() => openConfirm({ kind: 'one', path: e.path })}
+                    disabled={busy}
+                    title="Delete this item (with confirmation)"
+                  >
+                    Delete
+                  </button>
+                  <button className="queue-remove" onClick={() => remove(e.path)} disabled={busy} title="Remove from queue">
+                    ✕
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="queue-review-bar">
+            <button onClick={runReview} disabled={busy}>
+              {dryRun ? 'Refresh review' : 'Dry run'}
+            </button>
+            <span className="queue-review-hint">
+              Review shows the risk breakdown, the recycle-bin quota check and missing entries — before anything is
+              deleted.
+            </span>
+          </div>
+        </>
+      )}
+
+      {dryRun && (
+        <section className="queue-review" aria-label="Dry-run review">
+          <h2>Dry run — nothing deleted yet</h2>
+          <ReviewTable review={dryRun} />
+        </section>
+      )}
+
+      {results && (
+        <section className="queue-results" aria-label="Deletion results">
+          <h2>{resultsKind === 'undo' ? 'Undo results' : 'Deletion results'}</h2>
+          {results.freedBytes > 0 && resultsKind === 'delete' && (
+            <p>
+              Freed {formatBytes(results.freedBytes)}.
+            </p>
+          )}
+          <div className="result-table">
+            <div className="result-head">
+              <span className="col-name">Path</span>
+              <span className="col-size">Size</span>
+              <span className="col-risk">Status</span>
+              <span className="col-detail">Detail</span>
+            </div>
+            {results.results.length === 0 && <p className="empty">Nothing to do.</p>}
+            {results.results.map((r) => (
+              <div key={`${r.path}-${r.status}`} className={`result-row ${r.isDirectory ? 'dir' : 'file'}`} title={r.path}>
+                <span className="col-name">{r.path}</span>
+                <span className="col-size">{formatBytes(r.bytes)}</span>
+                <span className="col-risk">
+                  <span className={`badge status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
+                </span>
+                <span className="col-detail">{r.error ?? r.trashDestination ?? '—'}</span>
+              </div>
+            ))}
+          </div>
+          {resultsKind === 'delete' && (
+            <button className="primary" onClick={undo} disabled={busy || !results.canUndo}>
+              Undo last batch
+            </button>
+          )}
+        </section>
+      )}
+
+      {dialog !== null && dryRun && (
+        <ConfirmDialog
+          rows={dialogRows(dryRun, dialog)}
+          busy={busy}
+          permanentChecked={permanentChecked}
+          onPermanentChecked={setPermanentChecked}
+          onCancel={() => setDialog(null)}
+          onDeleteTrash={() => confirmDelete(false)}
+          onDeletePermanent={() => confirmDelete(true)}
+        />
+      )}
+
+      {log !== null && (
+        <div className="dialog-overlay" role="dialog" aria-modal="true" aria-label="Action log">
+          <div className="dialog dialog-wide">
+            <h2>Action log (last {log.length})</h2>
+            {log.length === 0 && <p className="empty">No entries yet.</p>}
+            <div className="log-table">
+              {log.map((entry, index) => (
+                <div key={index} className={`log-row ${entry.success ? '' : 'log-failed'}`}>
+                  <span>{new Date(entry.timestampUtc).toLocaleString()}</span>
+                  <span className="badge muted">{entry.method}</span>
+                  <span className="log-path" title={entry.fullPath}>
+                    {entry.fullPath}
+                  </span>
+                  <span>{entry.success ? 'ok' : `failed: ${entry.error ?? 'unknown'}`}</span>
+                </div>
+              ))}
+            </div>
+            <div className="dialog-actions">
+              <button onClick={() => setLog(null)}>Close</button>
+            </div>
+          </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function ReviewTable(props: { review: QueueDryRunDto }) {
+  const { review } = props;
+  const t = review.totals;
+  return (
+    <>
+      <p className="queue-totals">
+        {formatCount(t.totalCount)} item{t.totalCount === 1 ? '' : 's'}, {formatBytes(t.totalBytes)} — safe:{' '}
+        {formatCount(t.safeCount)} ({formatBytes(t.safeBytes)}), review: {formatCount(t.reviewCount)} (
+        {formatBytes(t.reviewBytes)}), risky: {formatCount(t.riskyCount)} ({formatBytes(t.riskyBytes)})
+      </p>
+      {review.missingItems.length > 0 && (
+        <div className="queue-section queue-missing">
+          <h3>Missing ({review.missingItems.length})</h3>
+          <p>
+            These paths no longer exist on disk. They will be reported as missing, not fatal — the rest of the batch
+            proceeds.
+          </p>
+          <PathList items={review.missingItems} />
+        </div>
+      )}
+      <div className="queue-section">
+        <h3>To recycle bin ({review.trashItems.length})</h3>
+        {review.trashItems.length === 0 ? (
+          <p className="empty">No items fit the recycle-bin quota.</p>
+        ) : (
+          <PathList items={review.trashItems} />
+        )}
+      </div>
+      {review.permanentItems.length > 0 && (
+        <div className="queue-section queue-permanent">
+          <h3>Permanent gate ({review.permanentItems.length})</h3>
+          <p className="queue-warning">
+            These items do not fit in the recycle bin. If confirmed, they are PERMANENTLY deleted and cannot be undone.
+          </p>
+          <PathList items={review.permanentItems} showReason />
+        </div>
+      )}
+    </>
+  );
+}
+
+function PathList(props: { items: QueueDryRunItemDto[]; showReason?: boolean }) {
+  return (
+    <ul className="queue-path-list">
+      {props.items.map((i) => (
+        <li key={i.path}>
+          <RiskBadge risk={i.risk} /> <span title={i.path}>{i.path}</span> · {formatBytes(i.bytes)}
+          {props.showReason && i.reason && <span className="queue-reason">{i.reason}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ConfirmDialog(props: {
+  rows: QueueDryRunDto;
+  busy: boolean;
+  permanentChecked: boolean;
+  onPermanentChecked: (checked: boolean) => void;
+  onCancel: () => void;
+  onDeleteTrash: () => void;
+  onDeletePermanent: () => void;
+}) {
+  const { rows, busy, permanentChecked, onPermanentChecked, onCancel, onDeleteTrash, onDeletePermanent } = props;
+  const t = rows.totals;
+  return (
+    <div className="dialog-overlay" role="dialog" aria-modal="true" aria-label="Confirm deletion">
+      <div className="dialog dialog-wide">
+        <h2>Confirm deletion</h2>
+        <p className="queue-totals">
+          {formatCount(t.totalCount)} item{t.totalCount === 1 ? '' : 's'}, {formatBytes(t.totalBytes)} — safe:{' '}
+          {formatCount(t.safeCount)} ({formatBytes(t.safeBytes)}), review: {formatCount(t.reviewCount)} (
+          {formatBytes(t.reviewBytes)}), risky: {formatCount(t.riskyCount)} ({formatBytes(t.riskyBytes)})
+        </p>
+        {rows.missingItems.length > 0 && (
+          <div className="queue-section queue-missing">
+            <h3>Missing ({rows.missingItems.length})</h3>
+            <p>Already gone from disk — reported as missing, the rest of the batch proceeds.</p>
+            <PathList items={rows.missingItems} />
+          </div>
+        )}
+        {rows.trashItems.length > 0 && (
+          <div className="queue-section">
+            <h3>To recycle bin ({rows.trashItems.length})</h3>
+            <p>Restorable via “Undo last batch” afterwards.</p>
+            <PathList items={rows.trashItems} />
+          </div>
+        )}
+        {rows.permanentItems.length > 0 && (
+          <div className="queue-section queue-permanent">
+            <h3>Permanent gate ({rows.permanentItems.length})</h3>
+            <p className="queue-warning">
+              These items do not fit in the recycle bin. They are PERMANENTLY deleted and cannot be undone.
+            </p>
+            <PathList items={rows.permanentItems} showReason />
+            <label className="queue-perm-confirm">
+              <input
+                type="checkbox"
+                checked={permanentChecked}
+                onChange={(e) => onPermanentChecked(e.target.checked)}
+              />
+              I understand these {rows.permanentItems.length} item
+              {rows.permanentItems.length === 1 ? ' is' : 's are'} permanently deleted
+            </label>
+          </div>
+        )}
+        <div className="dialog-actions">
+          <button onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+          <button className="danger" onClick={onDeleteTrash} disabled={busy || rows.trashItems.length === 0}>
+            Move {rows.trashItems.length} to recycle bin
+          </button>
+          {rows.permanentItems.length > 0 && (
+            <button
+              className="danger"
+              onClick={onDeletePermanent}
+              disabled={busy || !permanentChecked}
+              title="Requires the explicit checkbox above"
+            >
+              Delete {rows.permanentItems.length} permanently
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

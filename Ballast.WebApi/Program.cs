@@ -65,10 +65,54 @@ builder.Services.AddSingleton(new ResultsService(
 
 // Cross-scan cleanup queue (slice 23): persists to %LOCALAPPDATA%\Ballast\queue.json,
 // survives restarts, protected paths rejected server-side (Brief §6).
-builder.Services.AddSingleton(new QueueService(
-    BallastPaths.QueuePath, RealFileSystem.Instance, PlatformServices.Instance.GetProtectedPaths()));
+var queueService = new QueueService(
+    BallastPaths.QueuePath, RealFileSystem.Instance, PlatformServices.Instance.GetProtectedPaths());
+builder.Services.AddSingleton(queueService);
+
+// Slice 24: session confirm guard + safe-delete orchestration (all deletion logic in Core's
+// CleanupExecutor). Loopback-only binding + no CORS + header token + confirmed payload.
+var confirmGuard = new ConfirmGuard();
+builder.Services.AddSingleton(confirmGuard);
+builder.Services.AddSingleton(new QueueCleanupService(
+    queueService,
+    PlatformServices.Instance, // IPlatformServices + IProtectedPathSource in one
+    PlatformServices.Instance,
+    BallastPaths.ActionLogPath));
 
 var app = builder.Build();
+
+// Inject the session confirm token into every served HTML page (Brief §6 transport):
+// the browser app reads window.__ballastConfirm and echoes it in X-Ballast-Confirm.
+// The token is never logged and never exposed over any JSON route.
+app.Use(async (context, next) =>
+{
+    var original = context.Response.Body;
+    await using var buffer = new MemoryStream();
+    context.Response.Body = buffer;
+    try
+    {
+        await next();
+        if (buffer.Length > 0
+            && context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            buffer.Position = 0;
+            using var reader = new StreamReader(buffer, leaveOpen: true);
+            var injected = ConfirmGuard.Inject(await reader.ReadToEndAsync(), confirmGuard.Token);
+            context.Response.Headers.ContentLength = null;
+            var bytes = System.Text.Encoding.UTF8.GetBytes(injected);
+            await original.WriteAsync(bytes);
+        }
+        else
+        {
+            buffer.Position = 0;
+            await buffer.CopyToAsync(original);
+        }
+    }
+    finally
+    {
+        context.Response.Body = original;
+    }
+});
 
 // Serve the built React app (web/dist). `dotnet build` never invokes npm; if the bundle
 // is missing the API still runs and says so.
@@ -236,7 +280,7 @@ app.MapGet("/api/scan/{id}/suggestions", (string id, ScanHost host, ResultsServi
 
 // Slice 23: cleanup queue. Read + add/remove/clear only — nothing here deletes or
 // mutates anything on disk; the queue service's sole file write is under
-// %LOCALAPPDATA%\Ballast. Delete endpoints arrive with slice 24.
+// %LOCALAPPDATA%\Ballast.
 app.MapGet("/api/queue", (QueueService queue) =>
 {
     var (count, entries) = queue.List();
@@ -263,6 +307,32 @@ app.MapPost("/api/queue/clear", (QueueService queue) =>
     return Results.NoContent();
 });
 
+// Slice 24: the destructive chain. Dry-run is read-only (same quota-aware review the
+// executor's callers get); delete/delete-all/undo sit behind the session confirm guard —
+// header token AND confirmed=true payload, anything else → 400.
+IResult Guarded(HttpRequest request, bool confirmed, Func<IResult> serve) =>
+    confirmGuard.IsValid(request, confirmed)
+        ? serve()
+        : Results.BadRequest(new { error = "confirmation required: X-Ballast-Confirm header and confirmed=true payload" });
+
+app.MapPost("/api/queue/dry-run", (QueueCleanupService cleanup) => Results.Json(cleanup.DryRun()));
+
+app.MapPost("/api/queue/delete", (HttpRequest request, Dtos.QueueDeleteRequest? body, QueueCleanupService cleanup) =>
+    body is null
+        ? Results.BadRequest(new { error = "request body required" })
+        : Guarded(request, body.Confirmed, () => Results.Json(cleanup.Delete(body.Paths, body.Permanent, body.Confirmed))));
+
+app.MapPost("/api/queue/delete-all", (HttpRequest request, Dtos.QueueDeleteRequest? body, QueueCleanupService cleanup) =>
+    body is null
+        ? Results.BadRequest(new { error = "request body required" })
+        : Guarded(request, body.Confirmed, () => Results.Json(cleanup.Delete(null, body.Permanent, body.Confirmed))));
+
+app.MapPost("/api/queue/undo", (HttpRequest request, Dtos.QueueUndoRequest? body, QueueCleanupService cleanup) =>
+    Guarded(request, body?.Confirmed ?? false, () => Results.Json(cleanup.Undo())));
+
+app.MapGet("/api/queue/log", (int? tail, QueueCleanupService cleanup) =>
+    Results.Json(cleanup.LogTail(tail ?? 200)));
+
 async IAsyncEnumerable<SseItem<string>> StreamProgress(ScanHost host, string id, [EnumeratorCancellation] CancellationToken ct)
 {
     while (true)
@@ -288,3 +358,7 @@ async IAsyncEnumerable<SseItem<string>> StreamProgress(ScanHost host, string id,
 Console.WriteLine($"Ballast web UI: http://127.0.0.1:{port}");
 
 app.Run();
+
+// Test-hosting anchor: lets WebApplicationFactory<Program> boot this top-level app
+// (guard endpoint tests, slice 24).
+public partial class Program { }

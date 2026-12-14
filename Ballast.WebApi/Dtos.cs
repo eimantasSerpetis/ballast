@@ -207,4 +207,54 @@ public static class Dtos
 
     /// <summary>Remove request: the paths to drop from the queue (case-insensitive).</summary>
     public sealed record QueueRemoveRequest(IReadOnlyList<string> Paths);
+
+    // --- Slice 24: safe delete (guarded destructive chain) ---
+
+    /// <summary>Per-risk breakdown of the whole queue for the review/confirm screens (server-computed totals only).</summary>
+    public sealed record QueueDryRunTotalsDto(
+        int TotalCount,
+        long TotalBytes,
+        int SafeCount,
+        long SafeBytes,
+        int ReviewCount,
+        long ReviewBytes,
+        int RiskyCount,
+        long RiskyBytes);
+
+    /// <summary>One dry-run row; <see cref="Reason"/> explains a permanent-gate flag.</summary>
+    public sealed record QueueDryRunItemDto(string Path, bool IsDirectory, long Bytes, string Risk, string? Reason);
+
+    /// <summary>Dry-run result: totals, the trash batch, the permanent-gate items, and the missing report.</summary>
+    public sealed record QueueDryRunDto(
+        QueueDryRunTotalsDto Totals,
+        IReadOnlyList<QueueDryRunItemDto> TrashItems,
+        IReadOnlyList<QueueDryRunItemDto> PermanentItems,
+        IReadOnlyList<QueueDryRunItemDto> MissingItems);
+
+    /// <summary>Delete request. The guard requires the X-Ballast-Confirm header AND confirmed=true; permanent=true is the gated irreversible path.</summary>
+    public sealed record QueueDeleteRequest(IReadOnlyList<string>? Paths, bool Confirmed, bool Permanent);
+
+    public sealed record QueueUndoRequest(bool Confirmed);
+
+    /// <summary>Per-item outcome: status "recycled" | "permanent" | "restored" | "failed" | "missing".</summary>
+    public sealed record QueueResultRow(
+        string Path,
+        bool IsDirectory,
+        long Bytes,
+        string Status,
+        string? Error,
+        string? TrashDestination);
+
+    public sealed record QueueDeleteResultDto(long FreedBytes, bool CanUndo, IReadOnlyList<QueueResultRow> Results);
+
+    /// <summary>One action-log line (audit trail tail).</summary>
+    public sealed record QueueLogEntryDto(
+        DateTimeOffset TimestampUtc,
+        string FullPath,
+        bool IsDirectory,
+        long Bytes,
+        string Method,
+        string? TrashDestination,
+        bool Success,
+        string? Error);
 }
