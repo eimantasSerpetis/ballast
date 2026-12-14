@@ -1,6 +1,6 @@
 # Harness switch: Kilo Code → pi
 
-Status: **step 2 (Port) executed 2026-12-14; steps 3–4 pending.** Decisions 55–56 in `docs/decisions.md`.
+Status: **steps 2–3 executed 2026-12-14 (guardrails extension built + checklist green; .pi/ files added). Step 3 remainder: run the next real slice via `/slice NN` as the trial. Step 4 pending until that slice is green incl. CI.** Decisions 55–56 in `docs/decisions.md`.
 Owner rationale: pi is lightweight and composable — add only what's needed — which matches how this project already works (slice files + AGENTS.md carry the process; the harness is a shell around them).
 
 ## Decisions (settled)
@@ -33,8 +33,20 @@ One TypeScript extension, auto-discovered from `.pi/extensions/`. Owner-trust pr
 
 Tests: a small node script or manual checklist with blocked/allowed command cases (repo delete ok, `C:\Users\...\Documents` delete blocked, `%TEMP%` ok, `%LOCALAPPDATA%\Ballast` write blocked). Acceptance: run the checklist in a pi session and paste results into the slice Done notes.
 
+## Guardrails implementation notes (2026-12-14)
+
+- Built as `.pi/extensions/guardrails.ts` (no npm deps) + checklist `scripts/guardrails.test.mjs` (`node scripts/guardrails.test.mjs`). Pure logic exported from the extension file; only `import type` from the pi package, so plain Node can load it and the checklist exercises the real code.
+- Deviation from spec: `isToolCallEventType` not used — the file stays runtime-import-free so the node checklist can import it; handlers narrow via `event.toolName` + input casts (same pattern as pi's own permission-gate example).
+- Plan-mode implemented (spec's optional item 4): `/plan-mode` command toggles blocking write/edit outside `AGENTS.md` and `.md` files anywhere under `docs/` (interpreted broadly so `docs/slices/NN-*.md` is writable — slice files are the planner's main artifact).
+- Windows-style flags (`/s`, `/q`, `/`) excluded from path extraction so `rmdir /s /q %TEMP%\x` passes.
+
+Checklist results (29/29 passed, 0 failed):
+
+- Blocked: Documents delete, `rm -rf ~/…`, `Move-Item` out of repo, `format D:`, `git clean` with outside path, `%LOCALAPPDATA%\Ballast` write (write + bash), `.env`/`.env.local`/`*.key`/`*.pfx` writes, plan-mode writes to `src/` and `docs/data.json`
+- Allowed: repo-internal deletes, `$env:TEMP` and `%TEMP%` self-cleanup, `git clean -fdx` in repo, `dotnet build`, `git add/commit/push`, `npm`, `gh run watch`, `git log --format`, repo writes, plan-mode writes to `AGENTS.md` and `docs/**/*.md`
+
 ## Remaining steps
-- **Step 3 — Trial:** install pi (`powershell -c "irm https://pi.dev/install.ps1 | iex"`, Node 22.19+), `/login` with OpenRouter, verify `openrouter/GLM-5.3-Flash` resolves, trust the project. Have a coding session build the guardrails extension (spec above) — it is the natural first pi slice. Then run the next real slice via `/slice NN`.
+- **Step 3 — Trial:** install pi (`powershell -c "irm https://pi.dev/install.ps1 | iex"`, Node 22.19+), `/login` with OpenRouter, verify `openrouter/GLM-5.3-Flash` resolves, trust the project. The guardrails extension is built (see implementation notes above) — remaining: run the next real slice via `/slice NN` as the pi trial.
 - **Step 4 — Cleanup (after trial slice is green incl. CI):** delete `.kilo/`; delete `.kilocodemodes` if present; record in `decisions.md`; update `docs/repo-map.md` and `AGENTS.md` if they reference `.kilo`.
 
 ## Notes

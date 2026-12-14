@@ -124,7 +124,11 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `docs/scope.md` — MVP scope
 - `docs/backlog.md` — parked ideas
 - `docs/slices/NN-*.md` — one file per implementation slice (work orders + Done notes)
-- `docs/harness-switch.md` — Kilo→pi harness switch plan (guardrails spec, trial/cleanup steps)
+- `docs/harness-switch.md` — Kilo→pi harness switch plan (guardrails spec, implementation notes, trial/cleanup steps)
+- `.pi/prompts/plan.md` — pi planner prompt (steady-state planning role)
+- `.pi/prompts/slice.md` — pi coder prompt (pointer; rules live in AGENTS.md)
+- `.pi/extensions/guardrails.ts` — pi extension: destructive-command gate (outside repo/temp), `%LOCALAPPDATA%\Ballast` + secrets protection, `/plan-mode`
+- `scripts/guardrails.test.mjs` — checklist for the guardrails extension (`node scripts/guardrails.test.mjs`)
 - `docs/repo-map.md` — this file
 
 ## Current state
