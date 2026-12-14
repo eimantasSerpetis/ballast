@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react';
+import {
+  api,
+  categoryColor,
+  formatBytes,
+  formatCount,
+  formatRelative,
+  type FilterResultDto,
+  type FilterQuery,
+  type StatsDto,
+} from './api';
+
+/**
+ * Filters tab (slice 22): extension multi-select chips (from the scan's top extensions),
+ * size range (MB) and modified range (dates) → server-side NodeFilter query with bounded
+ * result rows. The filter itself lives in Core; the client only builds URL parameters.
+ */
+export default function FiltersTab(props: { scanId: string }) {
+  const { scanId } = props;
+  const [stats, setStats] = useState<StatsDto | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [minSizeMb, setMinSizeMb] = useState('');
+  const [maxSizeMb, setMaxSizeMb] = useState('');
+  const [after, setAfter] = useState('');
+  const [before, setBefore] = useState('');
+  const [result, setResult] = useState<FilterResultDto | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .stats(scanId)
+      .then(setStats)
+      .catch(() => setStats(null));
+  }, [scanId]);
+
+  const run = (q: FilterQuery) => {
+    setError(null);
+    api
+      .filter(scanId, q)
+      .then((r) => setResult(r))
+      .catch((e: Error) => {
+        setResult(null);
+        setError(e.message);
+      });
+  };
+
+  const apply = () => {
+    const num = (s: string) => (s.trim().length === 0 || Number.isNaN(Number(s)) ? null : Number(s));
+    run({
+      extensions: [...selected],
+      minSizeMb: num(minSizeMb),
+      maxSizeMb: num(maxSizeMb),
+      after: after || null,
+      before: before || null,
+    });
+  };
+
+  const toggle = (ext: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(ext)) next.delete(ext);
+      else next.add(ext);
+      return next;
+    });
+  };
+
+  const isBlank =
+    selected.size === 0 && minSizeMb.trim() === '' && maxSizeMb.trim() === '' && after === '' && before === '';
+
+  return (
+    <div className="filters-tab">
+      <h2>Extensions</h2>
+      {stats === null ? (
+        <p className="empty">Loading extensions…</p>
+      ) : stats.topExtensions.length === 0 ? (
+        <p className="empty">No files with known extensions in this scan.</p>
+      ) : (
+        <div className="chip-row" role="group" aria-label="Extension filter">
+          {stats.topExtensions.map((e) => (
+            <button
+              key={e.extension}
+              className={`chip ${selected.has(e.extension) ? 'on' : ''}`}
+              onClick={() => toggle(e.extension)}
+              aria-pressed={selected.has(e.extension)}
+            >
+              <span className="dot" style={{ background: categoryColor(e.category) }} aria-hidden="true" />
+              .{e.extension}
+              <span className="chip-count">{formatCount(e.fileCount)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <h2>Size (MB)</h2>
+      <div className="selector-row">
+        <label>
+          Min <input type="number" min="0" value={minSizeMb} onChange={(e) => setMinSizeMb(e.target.value)} />
+        </label>
+        <label>
+          Max <input type="number" min="0" value={maxSizeMb} onChange={(e) => setMaxSizeMb(e.target.value)} />
+        </label>
+      </div>
+
+      <h2>Modified</h2>
+      <div className="selector-row">
+        <label>
+          After <input type="date" value={after} onChange={(e) => setAfter(e.target.value)} />
+        </label>
+        <label>
+          Before <input type="date" value={before} onChange={(e) => setBefore(e.target.value)} />
+        </label>
+      </div>
+
+      <div className="selector-row">
+        <button className="primary" onClick={apply} disabled={isBlank}>
+          Apply filter
+        </button>
+        {!isBlank && (
+          <button
+            className="ghost"
+            onClick={() => {
+              setSelected(new Set());
+              setMinSizeMb('');
+              setMaxSizeMb('');
+              setAfter('');
+              setBefore('');
+              setResult(null);
+              setError(null);
+            }}
+          >
+            Reset
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <p className="empty" role="alert">
+          Filter failed: {error}
+        </p>
+      )}
+
+      {result !== null && (
+        <>
+          <p className="muted">
+            {formatCount(result.matchedCount)} matches · {formatBytes(result.matchedBytes)}
+            {result.truncated && <> — showing the largest {formatCount(result.rows.length)}</>}
+          </p>
+          {result.rows.length === 0 ? (
+            <p className="empty">Nothing matches this filter.</p>
+          ) : (
+            <div className="result-table">
+              <div className="result-head">
+                <span className="col-name">Name</span>
+                <span className="col-size">Size</span>
+                <span className="col-mod">Modified</span>
+              </div>
+              {result.rows.map((r) => (
+                <div key={r.path} className={`result-row ${r.isDirectory ? 'dir' : 'file'}`} title={r.path}>
+                  <span className="col-name">
+                    {r.category !== '' && (
+                      <span className="dot" style={{ background: categoryColor(r.category) }} aria-hidden="true" />
+                    )}
+                    {r.name}
+                    {r.isReparsePoint && <span className="badge link">link</span>}
+                    {r.isDirectory && <span className="badge muted">folder</span>}
+                  </span>
+                  <span className="col-size">{formatBytes(r.size)}</span>
+                  <span className="col-mod">{formatRelative(r.modifiedUtc)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {result === null && !error && <p className="empty">Set a filter and press “Apply filter”.</p>}
+    </div>
+  );
+}

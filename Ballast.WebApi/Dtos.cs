@@ -114,4 +114,62 @@ public static class Dtos
         bool AccessDenied,
         ExplorerStatsDto Stats,
         IReadOnlyList<ExplorerRowDto> Rows);
+
+    // --- Slice 22: results tabs (stats / largest / filter / suggestions) ---
+
+    /// <summary>Bytes + file count of one extension category (Core ExtensionCategory display name).</summary>
+    public sealed record CategoryStatDto(string Category, long FileCount, long Bytes);
+
+    /// <summary>Bytes + file count of one individual extension (no leading dot, lowercase).</summary>
+    public sealed record ExtensionStatDto(string Extension, string Category, long FileCount, long Bytes);
+
+    /// <summary>Scan totals (identical to the scan summary) + extension-category distribution.</summary>
+    public sealed record StatsDto(
+        long Files,
+        long Folders,
+        long TotalBytes,
+        long ReparsePoints,
+        long Errors,
+        IReadOnlyList<CategoryStatDto> Categories,
+        IReadOnlyList<ExtensionStatDto> TopExtensions);
+
+    /// <summary>One row of a largest-files/folders list or a filter result. <see cref="Category"/> is empty for folders.</summary>
+    public sealed record ResultRowDto(
+        string Name,
+        string Path,
+        bool IsDirectory,
+        long Size,
+        DateTimeOffset ModifiedUtc,
+        string Category,
+        bool IsReparsePoint);
+
+    /// <summary>Top-N list over the retained tree (Core LargestQuery ordering); matched totals cover the whole tree.</summary>
+    public sealed record LargestDto(string Kind, int Top, long MatchedCount, long MatchedBytes, IReadOnlyList<ResultRowDto> Rows);
+
+    /// <summary>Bounded filter result: totals over ALL matches, at most <c>ResultsService.MaxFilterRows</c> rows.</summary>
+    public sealed record FilterResultDto(long MatchedCount, long MatchedBytes, bool Truncated, IReadOnlyList<ResultRowDto> Rows);
+
+    /// <summary>Per-file evidence backing a suggestion item (Core SuggestionEvidence).</summary>
+    public sealed record SuggestionEvidenceDto(string Path, long Bytes, DateTimeOffset ModifiedUtc);
+
+    /// <summary>One suggestion item: a matched file or a matched folder subtree.</summary>
+    public sealed record SuggestionItemDto(
+        string Path,
+        bool IsDirectory,
+        long Bytes,
+        int EvidenceCount,
+        IReadOnlyList<SuggestionEvidenceDto> Evidence);
+
+    /// <summary>All items matched by one rule, with the rule's risk level and rendered explanation.</summary>
+    public sealed record SuggestionGroupDto(
+        string RuleId,
+        string Category,
+        string Description,
+        string Risk,
+        string Explanation,
+        long TotalBytes,
+        IReadOnlyList<SuggestionItemDto> Items);
+
+    /// <summary>Rule-engine output for one scan; protected/ancestor items were already dropped by the engine.</summary>
+    public sealed record SuggestionsDto(long TotalBytes, IReadOnlyList<SuggestionGroupDto> Groups);
 }

@@ -151,6 +151,23 @@ export const api = {
     request<ExplorerListDto>(`/api/explorer/list?path=${encodeURIComponent(path)}`, { signal }),
   /** Finished sessions known to the host, newest first (retained-results lookup). */
   sessions: () => request<SessionDto[]>('/api/sessions'),
+  /** Slice 22 results queries — all server-side over the retained tree, bounded responses. */
+  stats: (scanId: string) => request<StatsDto>(`/api/scan/${encodeURIComponent(scanId)}/stats`),
+  largest: (scanId: string, kind: 'file' | 'folder', top: number) =>
+    request<LargestDto>(
+      `/api/scan/${encodeURIComponent(scanId)}/largest?kind=${kind}&top=${top}`),
+  filter: (scanId: string, q: FilterQuery, signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+    for (const ext of q.extensions) params.append('ext', ext);
+    if (q.minSizeMb !== null) params.set('minSize', String(Math.round(q.minSizeMb * 1024 * 1024)));
+    if (q.maxSizeMb !== null) params.set('maxSize', String(Math.round(q.maxSizeMb * 1024 * 1024)));
+    if (q.after) params.set('after', new Date(`${q.after}T00:00:00`).toISOString());
+    if (q.before) params.set('before', new Date(`${q.before}T23:59:59`).toISOString());
+    const qs = params.toString();
+    return request<FilterResultDto>(
+      `/api/scan/${encodeURIComponent(scanId)}/filter${qs ? `?${qs}` : ''}`, { signal });
+  },
+  suggestions: (scanId: string) => request<SuggestionsDto>(`/api/scan/${encodeURIComponent(scanId)}/suggestions`),
 };
 
 const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -194,4 +211,106 @@ export function formatRelative(iso: string): string {
 export function samePath(a: string, b: string): boolean {
   const norm = (p: string) => p.replace(/[\\/]+$/, '').toLowerCase();
   return norm(a) === norm(b);
+}
+
+// --- Slice 22: results tabs (stats / largest / filter / suggestions) ---
+
+export interface CategoryStatDto {
+  category: string;
+  fileCount: number;
+  bytes: number;
+}
+
+export interface ExtensionStatDto {
+  extension: string;
+  category: string;
+  fileCount: number;
+  bytes: number;
+}
+
+export interface StatsDto {
+  files: number;
+  folders: number;
+  totalBytes: number;
+  reparsePoints: number;
+  errors: number;
+  categories: CategoryStatDto[];
+  topExtensions: ExtensionStatDto[];
+}
+
+export interface ResultRowDto {
+  name: string;
+  path: string;
+  isDirectory: boolean;
+  size: number;
+  modifiedUtc: string;
+  /** Core ExtensionCategory display name ("Docs"/"Media"/…); empty for folders. */
+  category: string;
+  isReparsePoint: boolean;
+}
+
+export interface LargestDto {
+  kind: 'file' | 'folder';
+  top: number;
+  matchedCount: number;
+  matchedBytes: number;
+  rows: ResultRowDto[];
+}
+
+export interface FilterResultDto {
+  matchedCount: number;
+  matchedBytes: number;
+  truncated: boolean;
+  rows: ResultRowDto[];
+}
+
+export interface SuggestionEvidenceDto {
+  path: string;
+  bytes: number;
+  modifiedUtc: string;
+}
+
+export interface SuggestionItemDto {
+  path: string;
+  isDirectory: boolean;
+  bytes: number;
+  evidenceCount: number;
+  evidence: SuggestionEvidenceDto[];
+}
+
+export interface SuggestionGroupDto {
+  ruleId: string;
+  category: string;
+  description: string;
+  risk: 'safe' | 'review' | 'risky';
+  explanation: string;
+  totalBytes: number;
+  items: SuggestionItemDto[];
+}
+
+export interface SuggestionsDto {
+  totalBytes: number;
+  groups: SuggestionGroupDto[];
+}
+
+export interface FilterQuery {
+  extensions: string[];
+  minSizeMb: number | null;
+  maxSizeMb: number | null;
+  after: string | null;
+  before: string | null;
+}
+
+/** Category token → CSS color variable (tokens.css, decision 58). */
+const CATEGORY_VARS: Record<string, string> = {
+  Docs: 'var(--cat-docs)',
+  Media: 'var(--cat-media)',
+  Code: 'var(--cat-code)',
+  Archives: 'var(--cat-archives)',
+  Executables: 'var(--cat-executables)',
+  Other: 'var(--cat-other)',
+};
+
+export function categoryColor(category: string): string {
+  return CATEGORY_VARS[category] ?? 'var(--cat-other)';
 }

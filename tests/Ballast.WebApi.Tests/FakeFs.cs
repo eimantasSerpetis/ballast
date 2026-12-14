@@ -10,23 +10,23 @@ public sealed class FakeFs : IFileSystem
 
     private static string KeyOf(string path) => path.TrimEnd('\\', '/');
 
-    public void AddFile(string path, long length)
+    public void AddFile(string path, long length, DateTimeOffset modifiedUtc = default)
     {
         var (dir, name) = Split(path);
-        Ensure(dir).Add(Entry(dir, name, isDirectory: false, length, isReparsePoint: false));
+        Ensure(dir).Add(Entry(dir, name, isDirectory: false, length, isReparsePoint: false, modifiedUtc));
     }
 
-    public void AddDirectory(string path)
+    public void AddDirectory(string path, DateTimeOffset modifiedUtc = default)
     {
         var (dir, name) = Split(path);
-        Ensure(dir).Add(Entry(dir, name, isDirectory: true, 0, isReparsePoint: false));
+        Ensure(dir).Add(Entry(dir, name, isDirectory: true, 0, isReparsePoint: false, modifiedUtc));
         Ensure(path);
     }
 
     public void AddReparseDirectory(string path)
     {
         var (dir, name) = Split(path);
-        Ensure(dir).Add(Entry(dir, name, isDirectory: true, 0, isReparsePoint: true));
+        Ensure(dir).Add(Entry(dir, name, isDirectory: true, 0, isReparsePoint: true, default));
         Ensure(path);
     }
 
@@ -37,7 +37,7 @@ public sealed class FakeFs : IFileSystem
     public void AddAccessDeniedDirectory(string path)
     {
         var (dir, name) = Split(path);
-        Ensure(dir).Add(Entry(dir, name, isDirectory: true, 0, isReparsePoint: false));
+        Ensure(dir).Add(Entry(dir, name, isDirectory: true, 0, isReparsePoint: false, default));
         Ensure(path);
         _denied.Add(KeyOf(path));
     }
@@ -71,7 +71,7 @@ public sealed class FakeFs : IFileSystem
         return list;
     }
 
-    private static FileEntryInfo Entry(string dir, string name, bool isDirectory, long length, bool isReparsePoint) =>
+    private static FileEntryInfo Entry(string dir, string name, bool isDirectory, long length, bool isReparsePoint, DateTimeOffset modifiedUtc) =>
         new(
             FullPath: Join(dir, name),
             Name: name,
@@ -80,7 +80,7 @@ public sealed class FakeFs : IFileSystem
             IsReparsePoint: isReparsePoint,
             Attributes: isReparsePoint ? FileAttributes.ReparsePoint : FileAttributes.Normal,
             CreatedUtc: default,
-            ModifiedUtc: default);
+            ModifiedUtc: modifiedUtc);
 
     private static (string Dir, string Name) Split(string path)
     {

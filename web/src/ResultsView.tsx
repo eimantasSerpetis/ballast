@@ -1,10 +1,24 @@
+import { useState } from 'react';
 import { formatBytes, formatCount, formatSeconds, type ScanSummaryDto } from './api';
+import FiltersTab from './FiltersTab';
+import StatsTab from './StatsTab';
+import SuggestionsTab from './SuggestionsTab';
 import TreeView from './TreeView';
+
+/** The four result views (decision 58); slice 22 fills Stats / Filters / Suggestions. */
+type Tab = 'tree' | 'stats' | 'filters' | 'suggestions';
+
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: 'tree', label: 'Tree' },
+  { id: 'stats', label: 'Stats' },
+  { id: 'filters', label: 'Filters' },
+  { id: 'suggestions', label: 'Suggestions' },
+];
 
 /**
  * Results view (docs/ui-design.md): replaces the explorer content after a scan.
- * Summary header + tab strip; Tree tab is live (slice 21), Stats / Filters /
- * Suggestions are disabled placeholders for slice 22. [New scan] returns to the
+ * Summary header + tab strip; Tree is lazy per-level, Stats/Filters/Suggestions are
+ * server-side queries over the retained tree (slice 22). [New scan] returns to the
  * explorer at the scanned location.
  */
 export default function ResultsView(props: {
@@ -13,6 +27,7 @@ export default function ResultsView(props: {
   onNewScan: (rootPath: string) => void;
 }) {
   const { summary, scanId, onNewScan } = props;
+  const [tab, setTab] = useState<Tab>('tree');
 
   return (
     <div className="results">
@@ -41,22 +56,24 @@ export default function ResultsView(props: {
       </div>
 
       <div className="tabstrip" role="tablist" aria-label="Result views">
-        <button className="tab active" role="tab" aria-selected="true">
-          Tree
-        </button>
-        <button className="tab" role="tab" aria-selected="false" disabled title="Coming in the next slice">
-          Stats
-        </button>
-        <button className="tab" role="tab" aria-selected="false" disabled title="Coming in the next slice">
-          Filters
-        </button>
-        <button className="tab" role="tab" aria-selected="false" disabled title="Coming in the next slice">
-          Suggestions
-        </button>
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            className={`tab ${tab === t.id ? 'active' : ''}`}
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       <div className="tab-body" role="tabpanel">
-        <TreeView scanId={scanId} root={summary.rootPath} />
+        {tab === 'tree' && <TreeView scanId={scanId} root={summary.rootPath} />}
+        {tab === 'stats' && <StatsTab scanId={scanId} />}
+        {tab === 'filters' && <FiltersTab scanId={scanId} />}
+        {tab === 'suggestions' && <SuggestionsTab scanId={scanId} />}
       </div>
     </div>
   );

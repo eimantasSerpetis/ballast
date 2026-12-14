@@ -1,0 +1,139 @@
+import { useEffect, useState } from 'react';
+import {
+  api,
+  categoryColor,
+  formatBytes,
+  formatCount,
+  formatRelative,
+  type LargestDto,
+  type StatsDto,
+} from './api';
+
+/**
+ * Stats tab (slice 22): totals row, extension-category distribution bars with category
+ * color dots, and top-N largest files/folders via a server-side selector (cap 1000,
+ * decision 58). All queries run server-side over the retained tree.
+ */
+
+const TOP_OPTIONS = [25, 50, 100, 250, 500, 1000];
+
+export default function StatsTab(props: { scanId: string }) {
+  const { scanId } = props;
+  const [stats, setStats] = useState<StatsDto | null>(null);
+  const [statsError, setStatsError] = useState(false);
+  const [kind, setKind] = useState<'file' | 'folder'>('file');
+  const [top, setTop] = useState(100);
+  const [largest, setLargest] = useState<LargestDto | null>(null);
+
+  useEffect(() => {
+    setStats(null);
+    api
+      .stats(scanId)
+      .then(setStats)
+      .catch(() => setStatsError(true));
+  }, [scanId]);
+
+  useEffect(() => {
+    setLargest(null);
+    api
+      .largest(scanId, kind, top)
+      .then(setLargest)
+      .catch(() => setLargest(null));
+  }, [scanId, kind, top]);
+
+  if (statsError) return <p className="empty">Could not load the scan statistics.</p>;
+  if (!stats) return <p className="empty">Loading…</p>;
+
+  const totalBytes = Math.max(1, stats.totalBytes);
+
+  return (
+    <div className="stats-tab">
+      <div className="stat-row" role="list" aria-label="Scan totals">
+        <span role="listitem">{formatBytes(stats.totalBytes)}</span>
+        <span role="listitem">{formatCount(stats.files)} files</span>
+        <span role="listitem">{formatCount(stats.folders)} folders</span>
+        {stats.reparsePoints > 0 && <span role="listitem">{formatCount(stats.reparsePoints)} links</span>}
+        {stats.errors > 0 && <span role="listitem">⚠ {formatCount(stats.errors)} skipped</span>}
+      </div>
+
+      <h2>By file type</h2>
+      <div className="cat-bars">
+        {stats.categories
+          .filter((c) => c.bytes > 0)
+          .map((c) => (
+            <div key={c.category} className="cat-bar-row">
+              <span className="dot" style={{ background: categoryColor(c.category) }} aria-hidden="true" />
+              <span className="cat-label">{c.category}</span>
+              <span className="cat-bar-track">
+                <span
+                  className="cat-bar"
+                  style={{ width: `${(100 * c.bytes) / totalBytes}%`, background: categoryColor(c.category) }}
+                />
+              </span>
+              <span className="cat-figures">
+                {formatBytes(c.bytes)} · {formatCount(c.fileCount)} files
+              </span>
+            </div>
+          ))}
+      </div>
+
+      <h2>
+        Largest {kind === 'file' ? 'files' : 'folders'}
+        {largest && (
+          <span className="muted">
+            {' '}
+            ({formatCount(largest.matchedCount)} {kind === 'file' ? 'files' : 'folders'},{' '}
+            {formatBytes(largest.matchedBytes)} total)
+          </span>
+        )}
+      </h2>
+      <div className="selector-row">
+        <label>
+          Show{' '}
+          <select value={top} onChange={(e) => setTop(Number(e.target.value))}>
+            {TOP_OPTIONS.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="seg" role="group" aria-label="Files or folders">
+          <button className={kind === 'file' ? 'active' : ''} onClick={() => setKind('file')}>
+            Files
+          </button>
+          <button className={kind === 'folder' ? 'active' : ''} onClick={() => setKind('folder')}>
+            Folders
+          </button>
+        </span>
+      </div>
+
+      {largest === null ? (
+        <p className="empty">Loading…</p>
+      ) : largest.rows.length === 0 ? (
+        <p className="empty">Nothing to list.</p>
+      ) : (
+        <div className="result-table">
+          <div className="result-head">
+            <span className="col-name">Name</span>
+            <span className="col-size">Size</span>
+            <span className="col-mod">Modified</span>
+          </div>
+          {largest.rows.map((r) => (
+            <div key={r.path} className={`result-row ${r.isDirectory ? 'dir' : 'file'}`} title={r.path}>
+              <span className="col-name">
+                {r.category !== '' && (
+                  <span className="dot" style={{ background: categoryColor(r.category) }} aria-hidden="true" />
+                )}
+                {r.name}
+                {r.isReparsePoint && <span className="badge link">link</span>}
+              </span>
+              <span className="col-size">{formatBytes(r.size)}</span>
+              <span className="col-mod">{formatRelative(r.modifiedUtc)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

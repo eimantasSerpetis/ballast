@@ -3,6 +3,7 @@ using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Ballast.Core.FileSystem;
+using Ballast.Core.Rules;
 using Ballast.Core.Scanning;
 using Ballast.Core.Settings;
 using Ballast.Platform;
@@ -59,6 +60,8 @@ builder.Services.AddSingleton(scanHost);
 builder.Services.AddSingleton(new TargetsService(PlatformServices.Instance, store, history));
 builder.Services.AddSingleton(new TreeService());
 builder.Services.AddSingleton(new ExplorerService(RealFileSystem.Instance));
+builder.Services.AddSingleton(new ResultsService(
+    RuleSetLoader.LoadEmbedded(), PlatformServices.Instance.GetProtectedPaths()));
 
 var app = builder.Build();
 
@@ -175,6 +178,56 @@ app.MapGet("/api/explorer/list", (string? path, ExplorerService explorer, Cancel
         return Results.StatusCode(StatusCodes.Status408RequestTimeout);
     }
 });
+
+// Slice 22 results queries: every endpoint below serves bounded DTOs over one finished
+// scan's retained tree — never a tree dump. Shared session guards (unknown id → 404,
+// still running → 409, evicted tree → 404).
+IResult ServeFinishedTree(string id, ScanHost host, Func<ScanSession, IResult> serve)
+{
+    var session = host.Get(id);
+    if (session is null)
+    {
+        return Results.NotFound(new { error = "unknown scan id" });
+    }
+
+    if (session.IsRunning)
+    {
+        return Results.Conflict(new { error = "that scan is still running" });
+    }
+
+    return session.Result is null
+        ? Results.NotFound(new { error = "scan result is no longer retained" })
+        : serve(session);
+}
+
+app.MapGet("/api/scan/{id}/stats", (string id, ScanHost host, ResultsService results) =>
+    ServeFinishedTree(id, host, session => Results.Json(results.GetStats(session.Result)!)));
+
+app.MapGet("/api/scan/{id}/largest", (string id, string? kind, int? top, ScanHost host, ResultsService results) =>
+{
+    kind ??= "file";
+    if (kind is not ("file" or "folder"))
+    {
+        return Results.BadRequest(new { error = "kind must be 'file' or 'folder'" });
+    }
+
+    return ServeFinishedTree(id, host, session => Results.Json(results.GetLargest(session.Result, kind, top)));
+});
+
+app.MapGet("/api/scan/{id}/filter", (
+    string id,
+    string? ext,
+    long? minSize,
+    long? maxSize,
+    DateTimeOffset? after,
+    DateTimeOffset? before,
+    ScanHost host,
+    ResultsService results) =>
+    ServeFinishedTree(id, host, session =>
+        Results.Json(results.GetFiltered(session.Result, ext, minSize, maxSize, after, before))));
+
+app.MapGet("/api/scan/{id}/suggestions", (string id, ScanHost host, ResultsService results) =>
+    ServeFinishedTree(id, host, session => Results.Json(results.GetSuggestions(session.Result)!)));
 
 async IAsyncEnumerable<SseItem<string>> StreamProgress(ScanHost host, string id, [EnumeratorCancellation] CancellationToken ct)
 {
