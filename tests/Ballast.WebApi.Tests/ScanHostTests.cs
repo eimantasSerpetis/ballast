@@ -197,4 +197,41 @@ public sealed class ScanHostTests
         Assert.Equal(ScanStatus.Completed, host.Get(ids[0])!.Status);
         Assert.Equal(1, host.Get(ids[0])!.Files);
     }
+
+    [Fact]
+    public void ListFinished_IsNewestFirst_TerminalOnly_WithHasTree()
+    {
+        using var block = new ManualResetEventSlim(false);
+        var host = new ScanHost((_, _, ct) =>
+        {
+            while (!ct.IsCancellationRequested && !block.IsSet)
+            {
+                Thread.Sleep(5);
+            }
+
+            return CompletedResult("C:\\slow", cancelled: ct.IsCancellationRequested);
+        });
+
+        // One cancelled, then two completed scans.
+        var cancelled = host.TryStart("C:\\a");
+        Assert.NotNull(cancelled);
+        host.Cancel(cancelled.Id);
+        WaitUntil(() => host.Get(cancelled.Id)!.Status == ScanStatus.Cancelled);
+        block.Set();
+
+        var second = host.TryStart("C:\\b");
+        Assert.NotNull(second);
+        WaitUntil(() => host.Get(second.Id)!.Status == ScanStatus.Completed);
+        var third = host.TryStart("C:\\c");
+        Assert.NotNull(third);
+        WaitUntil(() => host.Get(third.Id)!.Status == ScanStatus.Completed);
+
+        var finished = host.Store.ListFinished();
+        Assert.Equal([third.Id, second.Id, cancelled.Id], finished.Select(s => s.Id));
+        Assert.All(finished, s => Assert.NotEqual(ScanStatus.Running, s.Status));
+        // Completed sessions kept their tree; the cancelled one keeps its partial tree
+        // (only failed scans carry none — ScanHost.Finish).
+        Assert.True(finished.Single(s => s.Id == third.Id).Result is not null);
+        Assert.True(finished.Single(s => s.Id == cancelled.Id).Result is not null);
+    }
 }

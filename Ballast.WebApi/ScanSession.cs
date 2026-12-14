@@ -74,6 +74,18 @@ public sealed class ScanSessionStore
         }
     }
 
+    /// <summary>All terminal sessions, newest first (the UI matches history rows against
+    /// these to offer "reopen retained results" vs. "rescan").</summary>
+    public IReadOnlyList<ScanSession> ListFinished()
+    {
+        lock (_gate)
+        {
+            var finished = _sessions.Where(s => !s.IsRunning).ToList();
+            finished.Reverse();
+            return finished;
+        }
+    }
+
     /// <summary>The currently running session, or null.</summary>
     public ScanSession? GetActive()
     {

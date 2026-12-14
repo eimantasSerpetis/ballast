@@ -80,6 +80,18 @@ public static class Dtos
     /// <summary>One folder level; children are size-sorted descending (ordinal name tie-break).</summary>
     public sealed record ChildrenDto(string Path, long TotalSize, bool IsComplete, IReadOnlyList<NodeDto> Children);
 
+    /// <summary>One finished scan session as known to the host (retained or evicted tree).
+    /// Lets the UI offer "reopen retained results" for history rows still in memory.</summary>
+    public sealed record SessionDto(
+        string ScanId,
+        string Path,
+        string Status,
+        long Files,
+        long Folders,
+        long Bytes,
+        double ElapsedSeconds,
+        bool HasTree);
+
     /// <summary>One row of an arbitrary-path explorer listing (decision 58). Access-denied
     /// directories appear as stub rows: visible, but with no details (size/modified zeroed).</summary>
     public sealed record ExplorerRowDto(

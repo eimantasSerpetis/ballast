@@ -80,6 +80,42 @@ export interface ChildrenDto {
   children: NodeDto[];
 }
 
+export interface ExplorerRowDto {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  modifiedUtc: string;
+  isReparsePoint: boolean;
+  accessDenied: boolean;
+}
+
+export interface ExplorerStatsDto {
+  fileCount: number;
+  folderCount: number;
+  totalSize: number;
+}
+
+export interface ExplorerListDto {
+  path: string;
+  name: string;
+  accessDenied: boolean;
+  stats: ExplorerStatsDto;
+  rows: ExplorerRowDto[];
+}
+
+/** One finished scan session still known to the host (retained or evicted tree). */
+export interface SessionDto {
+  scanId: string;
+  path: string;
+  status: string;
+  files: number;
+  folders: number;
+  bytes: number;
+  elapsedSeconds: number;
+  hasTree: boolean;
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   if (!response.ok) {
@@ -110,6 +146,11 @@ export const api = {
   cancelScan: (scanId: string) => request<void>(`/api/scan/${encodeURIComponent(scanId)}/cancel`, { method: 'POST' }),
   children: (scanId: string, path: string) =>
     request<ChildrenDto>(`/api/tree/children?scanId=${encodeURIComponent(scanId)}&path=${encodeURIComponent(path)}`),
+  /** Arbitrary-path listing; pass an AbortSignal so navigation cancels in-flight requests. */
+  explorer: (path: string, signal?: AbortSignal) =>
+    request<ExplorerListDto>(`/api/explorer/list?path=${encodeURIComponent(path)}`, { signal }),
+  /** Finished sessions known to the host, newest first (retained-results lookup). */
+  sessions: () => request<SessionDto[]>('/api/sessions'),
 };
 
 const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -133,4 +174,24 @@ export function formatSeconds(seconds: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** Coarse relative time for history rows ("just now", "5m ago", "2h ago", "3d ago"). */
+export function formatRelative(iso: string): string {
+  const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (seconds < 60) return 'just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  const months = Math.floor(days / 30);
+  return `${months}mo ago`;
+}
+
+/** Case-insensitive path comparison with trailing-separator tolerance (decision 52). */
+export function samePath(a: string, b: string): boolean {
+  const norm = (p: string) => p.replace(/[\\/]+$/, '').toLowerCase();
+  return norm(a) === norm(b);
 }

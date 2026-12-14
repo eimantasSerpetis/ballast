@@ -5,9 +5,10 @@ import { api, formatBytes, formatCount, type ChildrenDto, type NodeDto } from '.
  * Lazy tree (docs/ui-design.md tree tab): expanding a folder loads exactly one
  * level via GET /api/tree/children; the browser never receives the whole tree.
  * Breadcrumb navigation; simple scroll windowing keeps large folders smooth.
+ * Slice 21: re-scoped to a results-tab body — the shell owns the outer chrome.
  */
-export default function TreeView(props: { scanId: string; root: string; onHome: () => void }) {
-  const { scanId, root, onHome } = props;
+export default function TreeView(props: { scanId: string; root: string }) {
+  const { scanId, root } = props;
   const [levels, setLevels] = useState<Record<string, ChildrenDto | 'loading' | 'error'>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['']));
   const [current, setCurrent] = useState('');
@@ -115,10 +116,8 @@ export default function TreeView(props: { scanId: string; root: string; onHome: 
     typeof l === 'object';
 
   return (
-    <main className="tree">
-      <div className="tree-head">
-        <button className="primary" onClick={onHome}>New scan</button>
-        <nav className="crumbs" aria-label="Breadcrumb">
+    <div className="tree-tab">
+      <nav className="crumbs" aria-label="Breadcrumb">
           {crumbs.map((c, i) => (
             <span key={`${c.path}|${i}`}>
               {i > 0 && <span className="crumb-sep"> &gt; </span>}
@@ -127,8 +126,7 @@ export default function TreeView(props: { scanId: string; root: string; onHome: 
               </button>
             </span>
           ))}
-        </nav>
-      </div>
+      </nav>
 
       {isObj(rootLevel) && (
         <p className="tree-summary">
@@ -173,7 +171,7 @@ export default function TreeView(props: { scanId: string; root: string; onHome: 
           </p>
         )}
       </div>
-    </main>
+    </div>
   );
 }
 

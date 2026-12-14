@@ -88,6 +88,19 @@ var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
 app.MapGet("/api/targets", (TargetsService targets) => Results.Json(targets.Get()));
 
+app.MapGet("/api/sessions", (ScanHost host) =>
+    Results.Json(host.Store.ListFinished()
+        .Select(s => new Dtos.SessionDto(
+            s.Id,
+            s.Target,
+            s.Status.ToString().ToLowerInvariant(),
+            s.Files,
+            s.Folders,
+            s.Bytes,
+            s.Duration.TotalSeconds,
+            HasTree: s.Result is not null))
+        .ToList()));
+
 app.MapPost("/api/scan", (Dtos.StartScanRequest request, ScanHost host) =>
 {
     if (string.IsNullOrWhiteSpace(request.Path))
