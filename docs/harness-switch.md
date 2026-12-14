@@ -1,6 +1,6 @@
 # Harness switch: Kilo Code → pi
 
-Status: **steps 2–3 executed 2026-12-14 (guardrails extension built + checklist green; .pi/ files added). Step 3 remainder: run the next real slice via `/slice NN` as the trial. Step 4 pending until that slice is green incl. CI.** Decisions 55–56 in `docs/decisions.md`.
+Status: **complete (2026-12-14).** Trial passed — slices 20 and 21 landed green in pi incl. CI — so step 4 executed: `.kilo/` deleted (decision 59; no `.kilocodemodes` was present, AGENTS.md/repo-map had no `.kilo` references). Pi is the only supported harness; this file is now a historical record.
 Owner rationale: pi is lightweight and composable — add only what's needed — which matches how this project already works (slice files + AGENTS.md carry the process; the harness is a shell around them).
 
 ## Decisions (settled)
