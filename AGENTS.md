@@ -5,7 +5,7 @@ Instructions for AI coding agents working on Ballast (disk analyzer + cleanup su
 ## Read first
 1. `docs/PROJECT_BRIEF.md`: vision, principles, safety rules
 2. `docs/decisions.md`: settled decisions (do not relitigate)
-3. `docs/repo-map.md`: current repo structure, key files, tests, commands at a glance
+3. `docs/repo-map.md`: current repo structure, key files, tests at a glance
 4. The slice file you were assigned in `docs/slices/`
 5. The **Done notes of the previous slice** (deviations, impacts on later slices)
 
@@ -48,14 +48,8 @@ Instructions for AI coding agents working on Ballast (disk analyzer + cleanup su
 - Final chat message is a pointer only, e.g. "Slice 03 done, see Done notes. Run: `<command>`".
 - Respect the slice's `Effort` setting: don't over-think low/medium slices; the slice file already holds the plan.
 
-## Project layout (orientation only; details in `docs/architecture.md`)
-- `Ballast.Core` — data model, scanner, rules, suggestion engine (no UI or OS deps)
-- `Ballast.Platform` — OS implementations: drives, recycle bin/trash, protected paths, reparse detection
-- `Ballast.Ai` — AI provider abstraction + verification (post-MVP)
-- `Ballast.Cli` — headless CLI over Core
-- `Ballast.App` — Avalonia UI
-- `tests/*` — unit tests (in-memory fake filesystem) + opt-in read-only integration tests
-- `docs/` — planning docs; `docs/slices/NN-*.md` — one file per implementation slice
+## Project layout
+See `docs/repo-map.md` (the structure index, kept current every slice). It lists all projects — including `Ballast.WebApi` and `web/` (React prototype) — with one line each.
 
 ## Commands
 - Build: `dotnet build` (zero warnings required; warnings are errors)
@@ -64,6 +58,7 @@ Instructions for AI coding agents working on Ballast (disk analyzer + cleanup su
   `$env:BALLAST_TEST_TRASH="1"; dotnet test tests/Ballast.IntegrationTests`
 - Run CLI: `dotnet run --project Ballast.Cli`
 - Run app: `dotnet run --project Ballast.App`
+- Run web prototype: build the UI first (`cd web; npm install; npm run build`), then `dotnet run --project Ballast.WebApi` → http://127.0.0.1:5155 (UI build optional; `dotnet build`/`dotnet test` stay Node-free)
 - Publish (local check): `dotnet publish Ballast.App -c Release -r win-x64` (single-file, self-contained, untrimmed — decision 8 fallback; output `Ballast.App/bin/Release/net10.0/win-x64/publish/Ballast.App.exe`, smoke-check with `--smoke-scan <dir>`). Release: push a `v*` tag → `.github/workflows/release.yml` builds all RIDs, smoke-tests win-x64, and publishes zips to a GitHub release with auto notes.
 
 ## Communication & token efficiency

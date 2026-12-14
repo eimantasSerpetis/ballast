@@ -116,31 +116,19 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 ## Docs index
 
 - `docs/PROJECT_BRIEF.md` — vision, principles, safety rules (§6 non-negotiable)
-- `docs/decisions.md` — settled decision log (do not relitigate)
+- `docs/decisions.md` — settled decision policy table (do not relitigate)
+- `docs/decisions-archive.md` — full decision reasoning (read only when disputed)
 - `docs/architecture.md` — how the system works (behavior/design)
 - `docs/suggestion-engine.md` — rule/suggestion engine design
 - `docs/ui-design.md` — UI design
 - `docs/scope.md` — MVP scope
 - `docs/backlog.md` — parked ideas
 - `docs/slices/NN-*.md` — one file per implementation slice (work orders + Done notes)
+- `docs/harness-switch.md` — Kilo→pi harness switch plan (guardrails spec, trial/cleanup steps)
 - `docs/repo-map.md` — this file
-
-## Commands
-
-- Build: `dotnet build` (zero warnings required; warnings are errors)
-- Test: `dotnet test` (real-drive integration tests skip unless `BALLAST_TEST_REALPATH` is set)
-- Trash round trip (no GUI, self-created temp dirs only): `$env:BALLAST_TEST_TRASH="1"; dotnet test tests/Ballast.IntegrationTests`
-- Run CLI: `dotnet run --project Ballast.Cli`
-- Run app: `dotnet run --project Ballast.App`
-- Run web prototype: `cd web; npm install; npm run build; cd ..; dotnet run --project Ballast.WebApi` → http://127.0.0.1:5155 (UI build optional; `dotnet build` stays Node-free)
-- Publish (local check): `dotnet publish Ballast.App -c Release -r win-x64` → single exe at `Ballast.App/bin/Release/net10.0/win-x64/publish/Ballast.App.exe`; smoke: `<exe> --smoke-scan <dir>` (exit 0 ok)
-- Release: push a `v*` tag → `.github/workflows/release.yml` publishes zips to a GitHub release
 
 ## Current state
 
-- Done: slices 00–10, 13, 14, 15, 19. Slice 19 delivered the React UI prototype (decision 51): `web/` React+TS app and `Ballast.WebApi` loopback read-only API (targets, scan lifecycle with SSE progress, lazy tree, recents persistence). Next: owner records the GO/NO-GO verdict in `docs/decisions.md`; then 16→17→18 on Avalonia (NO-GO) or re-sliced React cutover (GO). Slice 11 (MFT scan) follows the release (decision 50).
-- Slice 15 delivered the UI rework: Home screen quick-target chips + persisted recents (decisions #46/#47), double-click/Enter drive-card scan, main-window sidebar two-click scan flow with a queue guard (queue survives every rescan), scan-summary header ([New scan]/[Re-scan] + breadcrumb), responsive shell (560×400 min, compact sidebar strip + breadcrumb dropdown below 800px, scrollable tab strip).
-- Slice 10 delivered packaging: untrimmed self-contained single-file per RID (trimming failed, decision 44), tag-triggered release workflow with win-x64 smoke test (launch + fixture scan + no-writes-beside-exe), README download/run instructions, and the `--smoke-scan` headless arg on the App exe.
-- Slice 09 delivered the treemap: pure squarified layout + tile builder in Core, custom-rendered `TreemapControl` in App, category legend/colors, tooltip, click/Enter zoom, arrow-key navigation, right-click menu, and a 200k-node perf guard test. Navigation is shared with the Tree tab via a MainViewModel relay (decision #43) — the treemap has no breadcrumb of its own; the header breadcrumb (Tree-driven) repoints it.
-- Slice 14 fixed the real-shell delete chain (three wrong COM GUIDs in `TrashInterop.cs`, decisions #41/#42) and the never-exercised restore layer (`RecycleBinFile` `$`-prefix, v2 null-terminator, directory entries); the gated trash round trip now runs in CI (`BALLAST_TEST_TRASH=1`).
-- Slice 08 delivered the full safe-cleanup chain: queue → review (quota-aware permanent section) → trash/permanent delete with per-item results → action log → best-effort undo. Real-OS delete + undo verified by the CI-round-trip tests; owner App-flow verification for slice 14 is noted in its Done notes.
+- Done: slices 00–10, 13, 14, 15, 19 (React UI prototype, decision 51).
+- Next: owner records the GO/NO-GO verdict in `docs/decisions.md` → then slices 16–18 (Avalonia, NO-GO) or a React cutover re-slice (GO); slice 11 (MFT scan) follows release v0.2.0 (decision 50).
+- Per-slice delivery details live in the slice files' Done notes — not here. Commands live in `AGENTS.md` — not here.

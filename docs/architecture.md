@@ -8,7 +8,11 @@
   - `Ballast.Ai` — AI provider abstraction + verification (post-MVP).
   - `Ballast.Cli` — headless CLI over Core (`scan`, `report`, `suggest`, later `bench`); agent-test surface.
   - `Ballast.App` — Avalonia UI.
+  - `Ballast.WebApi` — loopback-only ASP.NET Core minimal API for the React prototype (read-only, decision 51).
+  - `web/` — React + TypeScript + Vite prototype UI, served by Ballast.WebApi.
   - `tests/Ballast.Core.Tests` — xUnit, in-memory fake filesystem.
+  - `tests/Ballast.App.Tests` — App view-model unit tests.
+  - `tests/Ballast.WebApi.Tests` — WebApi service-layer tests.
   - `tests/Ballast.IntegrationTests` — opt-in real-drive read-only tests.
 - Packaging: self-contained single-file per RID, win-x64 first; trimming decided by smoke test at the packaging slice.
 
