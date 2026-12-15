@@ -21,12 +21,6 @@ builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, p
 
 var store = new SettingsStore(BallastPaths.SettingsPath);
 var history = new HistoryStore(BallastPaths.HistoryPath);
-
-// Slice 26 (decision 63): full trees of the last scans, gzip JSON under %LOCALAPPDATA%\Ballast\scans.
-// Persisted after each finished scan so history rows reopen without a rescan; retention (last 5,
-// 64 MB per-tree cap) is enforced by ScanTreeStore.Retain over the newest-first history.
-var scanTrees = new ScanTreeStore(BallastPaths.ScansDir);
-
 var scanHost = new ScanHost(
     (path, progress, cancellationToken) => Scanner.Scan(
         RealFileSystem.Instance,
@@ -48,12 +42,9 @@ var scanHost = new ScanHost(
     },
     onFinished: session =>
     {
-        // Scan history (decision 58): metadata + persisted tree (decision 63), appended at
-        // completion and cancel. Tree first: the row must not point at a file that is not
-        // written yet. Nothing here is fatal — a failed save just means rescan-on-reopen.
+        // Scan history (decision 58): metadata only, appended at completion and cancel.
         if (session.Status is ScanStatus.Completed or ScanStatus.Cancelled)
         {
-            var treeFile = session.Result is null ? null : scanTrees.Save(session.Id, session.Result);
             history.Append(new HistoryEntry(
                 session.Target,
                 session.StartedUtc,
@@ -61,10 +52,7 @@ var scanHost = new ScanHost(
                 session.Status.ToString().ToLowerInvariant(),
                 session.Files,
                 session.Folders,
-                session.Bytes,
-                session.Id,
-                treeFile));
-            scanTrees.Retain(history.Load());
+                session.Bytes));
         }
     });
 
@@ -153,11 +141,7 @@ var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 app.MapGet("/api/targets", (TargetsService targets) => Results.Json(targets.Get()));
 
 app.MapGet("/api/sessions", (ScanHost host) =>
-{
-    // Slice 26: past scans with a persisted tree reappear as (metadata) sessions after a host
-    // restart; their trees load lazily on first tree request.
-    host.HydratePersisted(history.Load(), scanTrees);
-    return Results.Json(host.Store.ListFinished()
+    Results.Json(host.Store.ListFinished()
         .Select(s => new Dtos.SessionDto(
             s.Id,
             s.Target,
@@ -166,9 +150,8 @@ app.MapGet("/api/sessions", (ScanHost host) =>
             s.Folders,
             s.Bytes,
             s.Duration.TotalSeconds,
-            HasTree: s.HasTree))
-        .ToList());
-});
+            HasTree: s.Result is not null))
+        .ToList()));
 
 app.MapPost("/api/scan", (Dtos.StartScanRequest request, ScanHost host) =>
 {

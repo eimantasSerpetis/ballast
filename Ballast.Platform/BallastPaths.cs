@@ -24,8 +24,4 @@ public static class BallastPaths
 
     /// <summary>Cross-scan cleanup queue (slice 23): queued paths + metadata — never trees.</summary>
     public static string QueuePath => Path.Combine(Root, "queue.json");
-
-    /// <summary>Persisted scan trees (slice 26, decision 63): one gzip JSON report per scan,
-    /// named by scan id. Metadata and trees together cap reopen storage (see ScanTreeStore).</summary>
-    public static string ScansDir => Path.Combine(Root, "scans");
 }
