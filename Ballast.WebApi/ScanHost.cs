@@ -32,6 +32,37 @@ public sealed class ScanHost(
 
     public ScanSessionStore Store => _store;
 
+    /// <summary>
+    /// Slice 26 (decision 63): registers metadata-only sessions for history rows with a
+    /// persisted tree, so a restart does not orphan past scans — <see cref="ScanSessionStore.ListFinished"/>
+    /// offers them to the UI and the first tree access lazily loads the gzip file. Rows whose
+    /// file is gone (evicted/deleted) stay metadata-only and keep the rescan prompt. Cheap to
+    /// call repeatedly; existing session ids short-circuit.
+    /// </summary>
+    public void HydratePersisted(IReadOnlyList<HistoryEntry> history, ScanTreeStore trees)
+    {
+        foreach (var entry in history)
+        {
+            if (entry.ScanId is null || entry.TreeFile is null || _store.Get(entry.ScanId) is not null
+                || !trees.Exists(entry.TreeFile))
+            {
+                continue;
+            }
+
+            var treeFile = entry.TreeFile;
+            _store.AddPersisted(
+                entry.ScanId,
+                entry.Path,
+                entry.StartedUtc,
+                entry.Status,
+                TimeSpan.FromMilliseconds(entry.DurationMs),
+                entry.Files,
+                entry.Folders,
+                entry.Bytes,
+                resultLoader: () => trees.Load(treeFile));
+        }
+    }
+
     /// <summary>Starts a scan and returns its session; null when another scan is still running
     /// (HTTP 409) or the path is blank (HTTP 400).</summary>
     public ScanSession? TryStart(string path)

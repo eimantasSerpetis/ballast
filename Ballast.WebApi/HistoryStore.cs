@@ -2,7 +2,10 @@ using System.Text.Json;
 
 namespace Ballast.WebApi;
 
-/// <summary>One persisted scan-history row (decision 58): metadata only, never the tree.</summary>
+/// <summary>One persisted scan-history row (decision 58): metadata only, never the tree.
+/// Slice 26 (decision 63) adds the optional tree pointer: <see cref="ScanId"/> links the row
+/// to its scan session and <see cref="TreeFile"/> names the gzip report under the scans dir
+/// (null for rows from before slice 26, for evicted trees and for oversized ones).</summary>
 public sealed record HistoryEntry(
     string Path,
     DateTimeOffset StartedUtc,
@@ -10,7 +13,9 @@ public sealed record HistoryEntry(
     string Status,
     long Files,
     long Folders,
-    long Bytes);
+    long Bytes,
+    string? ScanId = null,
+    string? TreeFile = null);
 
 /// <summary>
 /// Persists scan metadata to an app-provided path (production:
