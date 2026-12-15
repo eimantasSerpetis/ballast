@@ -1,12 +1,10 @@
 <Solution>
   <Folder Name="/tests/">
-    <Project Path="tests/Ballast.App.Tests/Ballast.App.Tests.csproj" />
     <Project Path="tests/Ballast.Core.Tests/Ballast.Core.Tests.csproj" />
     <Project Path="tests/Ballast.IntegrationTests/Ballast.IntegrationTests.csproj" />
     <Project Path="tests/Ballast.WebApi.Tests/Ballast.WebApi.Tests.csproj" />
   </Folder>
   <Project Path="Ballast.Ai/Ballast.Ai.csproj" />
-  <Project Path="Ballast.App/Ballast.App.csproj" />
   <Project Path="Ballast.Cli/Ballast.Cli.csproj" />
   <Project Path="Ballast.Core/Ballast.Core.csproj" />
   <Project Path="Ballast.Platform/Ballast.Platform.csproj" />

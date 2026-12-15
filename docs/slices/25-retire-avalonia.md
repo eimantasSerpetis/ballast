@@ -31,9 +31,9 @@ Test-Path .\Ballast.App      # False
 ## Risks / notes
 - Release capability is intentionally paused until slice 27/28 — record that in Done notes so nobody "fixes" the skipped job.
 - If anything in Core references the App (it shouldn't — dependency direction is App→Core), fix the direction, don't hack.
-## Done notes (left empty; the coding agent fills this in using the format in AGENTS.md)
-- Changed:
-- Deviations from slice:
-- Run it:
-- Known issues / shortcuts:
-- Impacts later slices:
+## Done notes
+- Changed: deleted `Ballast.App/` (incl. `Properties/PublishProfiles/*.pubxml`) and `tests/Ballast.App.Tests/` from disk; `Ballast.slnx` updated (App + App.Tests removed); `Directory.Packages.props` dropped the now-unused Avalonia `PackageVersion` block (decision 6 line is historical — nothing references it); `.github/workflows/release.yml` replaced with an inert placeholder (`publish` job `if: false` + a clear comment that slice 28 rebuilds it; tag pushes are accepted, no artifacts, no release); `ci.yml` untouched — it never built the App (verified); docs updated: `docs/repo-map.md` (App/App.Tests/PublishProfiles/IUiDispatcher entries removed, WebApi.Tests noted as the ported-coverage home, release.yml line, current state), `docs/architecture.md` (Avalonia removed from versions/projects, WebApi described as the presentation backend, packaging noted as paused until slice 27/28, data-flow line and smoke wording de-Avalonia'd), `AGENTS.md` (removed `Run app` + publish lines, added release-is-inert note, dropped `+ Avalonia` from the header line).
+- Deviations from slice: none. (`Directory.Packages.props` cleanup is implied by removing the App; no new decisions recorded — decision 57 already records the Avalonia retirement.)
+- Run it: `dotnet build` → 0 warnings / 0 errors; `dotnet test` → 258 passed (168 Core, 80 WebApi, 10 Integration with 3 real-path skips); `BALLAST_TEST_TRASH=1` → 7 passed incl. the trash round trip; `Test-Path ./Ballast.App` → False.
+- Known issues / shortcuts: none. Release capability is intentionally paused — the skipped `publish` job in `release.yml` must NOT be re-enabled until slice 28 rebuilds the workflow for the v0.2.0 React release.
+- Impacts later slices: `--smoke-scan` headless arg is gone with the App (slice 28's release smoke test needs a WebApi-based equivalent); `IUiDispatcher` (declared in App) is gone — nothing else referenced it; slice 27 (desktop shell) defines whatever shell/packaging it needs; slice 28 rebuilds `release.yml` from scratch.

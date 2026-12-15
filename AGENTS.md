@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for AI coding agents working on Ballast (disk analyzer + cleanup suggestions, .NET + Avalonia).
+Instructions for AI coding agents working on Ballast (disk analyzer + cleanup suggestions, .NET).
 
 ## Read first
 1. `docs/PROJECT_BRIEF.md`: vision, principles, safety rules
@@ -57,9 +57,8 @@ See `docs/repo-map.md` (the structure index, kept current every slice). It lists
 - Trash round trip (no GUI needed, destructive-safe on self-created temp dirs only):
   `$env:BALLAST_TEST_TRASH="1"; dotnet test tests/Ballast.IntegrationTests`
 - Run CLI: `dotnet run --project Ballast.Cli`
-- Run app: `dotnet run --project Ballast.App`
 - Run web prototype: build the UI first (`cd web; npm install; npm run build`), then `dotnet run --project Ballast.WebApi` → http://127.0.0.1:5155 (UI build optional; `dotnet build`/`dotnet test` stay Node-free)
-- Publish (local check): `dotnet publish Ballast.App -c Release -r win-x64` (single-file, self-contained, untrimmed — decision 8 fallback; output `Ballast.App/bin/Release/net10.0/win-x64/publish/Ballast.App.exe`, smoke-check with `--smoke-scan <dir>`). Release: push a `v*` tag → `.github/workflows/release.yml` builds all RIDs, smoke-tests win-x64, and publishes zips to a GitHub release with auto notes.
+- Release: currently inert (slice 25 removed `Ballast.App`; slice 28 rebuilds the release workflow for v0.2.0). Tag pushes are accepted but produce no artifacts.
 
 ## Communication & token efficiency
 - No progress narration ("Now I will...", "Let me check..."), no restating the task, no praise or filler.
