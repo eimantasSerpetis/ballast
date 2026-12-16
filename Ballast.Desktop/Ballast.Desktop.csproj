@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Publish shape (decision 8 fallback path, slice 27): single-file, self-contained,
+         untrimmed win-x64. RID-specific properties only apply when a RID is given, so
+         `dotnet build` / `dotnet test` stay RID-agnostic and Node-free. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <!-- Ballast.WebApi stays framework-dependent for `dotnet run`; its managed dll is
+         bundled into this single file at publish. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ballast.WebApi\Ballast.WebApi.csproj" />
+    <PackageReference Include="Photino.NET" />
+  </ItemGroup>
+
+  <!-- The React bundle is compiled into the exe (served from memory, not disk paths).
+       Conditional on the bundle existing: `dotnet build` / `dotnet test` stay Node-free;
+       the publish flow builds web/ first (CI does the same). -->
+  <ItemGroup Condition="Exists('..\web\dist\index.html')">
+    <EmbeddedResource Include="..\web\dist\**\*" LinkBase="wwwroot" />
+  </ItemGroup>
+
+</Project>

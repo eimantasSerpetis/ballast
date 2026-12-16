@@ -3,10 +3,12 @@
     <Project Path="tests/Ballast.Core.Tests/Ballast.Core.Tests.csproj" />
     <Project Path="tests/Ballast.IntegrationTests/Ballast.IntegrationTests.csproj" />
     <Project Path="tests/Ballast.WebApi.Tests/Ballast.WebApi.Tests.csproj" />
+    <Project Path="tests/Ballast.Desktop.Tests/Ballast.Desktop.Tests.csproj" />
   </Folder>
   <Project Path="Ballast.Ai/Ballast.Ai.csproj" />
   <Project Path="Ballast.Cli/Ballast.Cli.csproj" />
   <Project Path="Ballast.Core/Ballast.Core.csproj" />
+  <Project Path="Ballast.Desktop/Ballast.Desktop.csproj" />
   <Project Path="Ballast.Platform/Ballast.Platform.csproj" />
   <Project Path="Ballast.WebApi/Ballast.WebApi.csproj" />
 </Solution>

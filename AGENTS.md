@@ -58,6 +58,8 @@ See `docs/repo-map.md` (the structure index, kept current every slice). It lists
   `$env:BALLAST_TEST_TRASH="1"; dotnet test tests/Ballast.IntegrationTests`
 - Run CLI: `dotnet run --project Ballast.Cli`
 - Run web prototype: build the UI first (`cd web; npm install; npm run build`), then `dotnet run --project Ballast.WebApi` → http://127.0.0.1:5155 (UI build optional; `dotnet build`/`dotnet test` stay Node-free)
+- Run desktop shell: build the UI first as above, then `dotnet run --project Ballast.Desktop` (webview window); `--web` prints the URL for the browser; `--smoke-scan <dir>` runs headless and exits 0 on success
+- Publish desktop: `dotnet publish Ballast.Desktop -c Release -r win-x64` → single-file self-contained untrimmed exe (`Ballast.Desktop/bin/Release/net10.0/win-x64/publish/`); requires web/dist to exist (npm build first), smoke it: `<exe> --smoke-scan <dir>`
 - Release: currently inert (slice 25 removed `Ballast.App`; slice 28 rebuilds the release workflow for v0.2.0). Tag pushes are accepted but produce no artifacts.
 
 ## Communication & token efficiency

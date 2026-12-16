@@ -8,12 +8,13 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `Ballast.Platform` — OS implementations: real filesystem, platform services, protected paths
 - `Ballast.Ai` — placeholder for AI verification (post-MVP; currently empty)
 - `Ballast.Cli` — headless CLI over Core (scan, filters, suggestions)
-- `Ballast.Cli` — headless CLI over Core (scan, filters, suggestions)
 - `Ballast.WebApi` — ASP.NET Core minimal API + React UI backend (loopback-only); endpoints cover scan sessions, per-scan stats/largest/filter/suggestions, the cleanup queue, and the guarded safe-delete chain (dry-run/delete/delete-all/undo/log)
+- `Ballast.Desktop` — desktop host (slice 27): runs WebApi in-process on loopback, Photino webview window by default, `--web` browser mode, `--smoke-scan <dir>` headless; single-file self-contained win-x64 publish
 - `web/` — React + TypeScript + Vite prototype UI (built to `web/dist`, served by Ballast.WebApi)
 - `tests/Ballast.Core.Tests` — unit tests for Core (fake filesystem)
 - `tests/Ballast.IntegrationTests` — real-drive read-only tests gated on `BALLAST_TEST_REALPATH`, plus the destructive-safe trash round trip (`TrashRoundTripTests.cs`, platform-level + executor-level + real-error assertion) gated on `BALLAST_TEST_TRASH` (on in CI)
 - `tests/Ballast.WebApi.Tests` — unit tests for the WebApi service layer, incl. the queue-flow coverage ported from the retired App.Tests (slice 24/25)
+- `tests/Ballast.Desktop.Tests` — host bootstrap tests for Ballast.Desktop (arg parsing, embedded-asset resolution)
 
 ## Key interfaces & contracts
 
@@ -59,7 +60,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `ScanProgressDisplay.cs` — progress rendering to console
 
 ### Ballast.WebApi
-- `Program.cs` — loopback-only Kestrel on 127.0.0.1:5155; endpoints GET /api/targets (drives + quick targets + recents + history), POST /api/scan → 202 `{scanId}` (409 while running), GET /api/scan/{id}/progress (SSE, events "progress"/"done"), POST /api/scan/{id}/cancel (404 unknown id, 409 not running), GET /api/tree/children?scanId=&path= (404 unknown, 409 while that scan runs), GET /api/explorer/list?path= (404 unknown), GET /api/sessions (finished sessions newest-first, `hasTree` retention flag), GET /api/queue + POST /api/queue/add|remove|clear (slice 23); slice 24 safe delete: POST /api/queue/dry-run (read-only review), POST /api/queue/delete|delete-all|undo behind the session confirm guard (400 without header token + confirmed=true), GET /api/queue/log?tail=; a response middleware injects the confirm token into served HTML (`window.__ballastConfirm`); serves `web/dist` when present and prints the URL; `public partial class Program` anchors the test host
+- `Program.cs` — `BuildApp(uiFiles)` builds the loopback-only Kestrel app on 127.0.0.1:5155 (slice 27: extracted from top-level statements so Ballast.Desktop hosts it in-process with its own asset provider); top-level entry runs it; endpoints GET /api/targets (drives + quick targets + recents + history), POST /api/scan → 202 `{scanId}` (409 while running), GET /api/scan/{id}/progress (SSE, events "progress"/"done"), POST /api/scan/{id}/cancel (404 unknown id, 409 not running), GET /api/tree/children?scanId=&path= (404 unknown, 409 while that scan runs), GET /api/explorer/list?path= (404 unknown), GET /api/sessions (finished sessions newest-first, `hasTree` retention flag), GET /api/queue + POST /api/queue/add|remove|clear (slice 23); slice 24 safe delete: POST /api/queue/dry-run (read-only review), POST /api/queue/delete|delete-all|undo behind the session confirm guard (400 without header token + confirmed=true), GET /api/queue/log?tail=; a response middleware injects the confirm token into served HTML (`window.__ballastConfirm`); serves `web/dist` when present and prints the URL; `public partial class Program` anchors the test host
 - `ConfirmGuard.cs` — session confirm guard (Brief §6 transport): startup random token, header `X-Ballast-Confirm` + `confirmed=true` payload required, token script injection helper; token never logged
 - `QueueCleanupService.cs` — slice-24 safe-delete orchestration over Core `CleanupExecutor`: quota-aware dry-run (totals, per-risk breakdown, permanent-gate flags, missing report), guarded delete batches (trash mode refuses quota-oversized items; permanent mode gated by confirmed), missing = reported result and batch continues, successful entries removed from the queue, one-shot in-memory undo of the last batch, action-log tail
 - `Dtos.cs` — hand-written DTOs (decision 51, no codegen)
@@ -71,6 +72,12 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `ExplorerService.cs` — arbitrary-path listing over `IFileSystem`: one non-recursive enumeration + direct-child quick stats, locked child folders probed one read deep → `accessDenied` stub rows, reparse rows flagged, aborts on client disconnect
 - `TreeService.cs` — lazy one-level children of a session's tree, size-desc + ordinal tie-break, absolute-path lookup against the scan root (decision 52); child rows carry a protected flag
 - `ResultsService.cs` — slice-22 results queries over a retained tree: stats (totals + extension-category distribution + top extensions), largest top-N (Core `LargestQuery`, cap 1000), bounded filter rows (Core `NodeFilter` semantics + maxSize/after/before), suggestions (Core `RuleEngine` with host protected paths); result/suggestion rows carry protected flags
+
+### Ballast.Desktop
+- `Program.cs` — `Entry.Main`: parses args (DesktopOptions), dispatches window / `--web` / `--smoke-scan`; window mode runs the server in the background and a Photino window on the main thread
+- `DesktopOptions.cs` — arg parsing (default window, `--web`, `--smoke-scan <dir>`, usage errors)
+- `UiAssets.cs` — resolves the embedded React bundle (`EmbeddedFileProvider` over `web/dist` resources) or null when not embedded
+- `SmokeScan.cs` — headless smoke: boots the host, verifies the served UI + confirm token, scans a directory through the API, exits 0 on completion
 
 ### web/
 - `src/App.tsx` — cutover shell: sidebar + main view (explorer/results/queue) + bottom bar; one SSE stream for the active scan; history reopen-or-rescan matching against /api/sessions; owns the live queue badge count
@@ -103,7 +110,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `global.json` — SDK 10.0.404 pin
 - `.gitattributes` — LF line-ending policy
 - `.editorconfig` — code style
-- `.github/workflows/ci.yml` — CI (web UI build via setup-node, then dotnet build + test)
+- `.github/workflows/ci.yml` — CI (web UI build via setup-node, then dotnet build + test, then desktop publish + published-exe smoke scan)
 - `.github/workflows/release.yml` — inert since slice 25 (`Ballast.App` removed; slice 28 rebuilds it for the v0.2.0 React release); tag pushes are accepted but produce no artifacts and no release
 
 ## Docs index
@@ -122,10 +129,11 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `.pi/prompts/slice.md` — pi coder prompt (pointer; rules live in AGENTS.md)
 - `.pi/extensions/guardrails.ts` — pi extension: destructive-command gate (outside repo/temp), `%LOCALAPPDATA%\Ballast` + secrets protection, `/plan-mode`
 - `scripts/guardrails.test.mjs` — checklist for the guardrails extension (`node scripts/guardrails.test.mjs`)
+- `Ballast.Desktop.csproj` — Sdk.Web host; conditional `web/dist` embedding (Node-free builds stay clean); PublishSingleFile + SelfContained(RID-gated) + IncludeNativeLibrariesForSelfExtract
 - `docs/repo-map.md` — this file
 
 ## Current state
 
-- Done: slices 00–10, 13–15, 19–25 (25: `Ballast.App` + App.Tests removed — Avalonia retired; the queue-flow coverage lives in WebApi.Tests since slice 24).
-- Next: slice 27 (desktop shell), then 28. Slice 11 (MFT scan) follows v0.2.0 (slice 28).
+- Done: slices 00–10, 13–15, 19–27 (25: `Ballast.App` + App.Tests removed — Avalonia retired; the queue-flow coverage lives in WebApi.Tests since slice 24).
+- Next: slice 28 (v0.2.0 release). Slice 11 (MFT scan) follows the release.
 - Per-slice delivery details live in the slice files' Done notes — not here. Commands live in `AGENTS.md` — not here.

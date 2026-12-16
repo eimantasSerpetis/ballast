@@ -13,6 +13,10 @@
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <!-- Slice 24: hosted guard tests boot the WebApi app over an in-memory TestServer -->
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.4" />
+    <!-- Slice 27: desktop webview shell (spike-verified: single-file self-contained publish works,
+         see docs/decisions.md). net8/9 asset selected from a net10.0 project — plain wrapper over
+         the OS WebView2. -->
+    <PackageVersion Include="Photino.NET" Version="4.0.16" />
   </ItemGroup>
 
 </Project>

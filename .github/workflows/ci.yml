@@ -40,3 +40,18 @@ jobs:
           # dirs only), so CI exercises the actual IFileOperation delete chain on every push.
           BALLAST_TEST_TRASH: 1
         run: dotnet test --no-build
+
+      # Slice 27: publish the desktop host (single-file, self-contained, untrimmed
+      # win-x64 — decision 8 fallback path) and smoke-test the published exe headlessly.
+      - name: Publish desktop host
+        run: dotnet publish Ballast.Desktop -c Release -r win-x64
+
+      - name: Smoke scan (published exe)
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP "smoke-fixture"
+          New-Item -ItemType Directory -Force -Path (Join-Path $fixture "nested") | Out-Null
+          Set-Content -Path (Join-Path $fixture "a.txt") -Value "hello"
+          Set-Content -Path (Join-Path $fixture "nested/b.bin") -Value "world"
+          & "Ballast.Desktop/bin/Release/net10.0/win-x64/publish/Ballast.Desktop.exe" --smoke-scan $fixture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

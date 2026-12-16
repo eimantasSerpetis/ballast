@@ -37,6 +37,13 @@
 - **Explorer**: `GET /api/explorer/list?path=` is one non-recursive enumeration over `IFileSystem` (never the `Scanner`): rows + direct-child quick stats from that same enumeration. Locked (access-denied) child folders are probed exactly one read deep and surfaced as `accessDenied` stub rows — visible, no details; a locked target returns `accessDenied: true` with empty rows. Unknown paths → 404; nothing ever 500s. Enumeration aborts on client disconnect.
 - Safety: the API is loopback-only and read-only; destructive endpoints arrive in slices 23–24 behind the session-confirm header transport (Brief §6).
 
+## Desktop host (slice 27, decision 64)
+- **One host, two faces**: `Ballast.Desktop` builds the WebApi app in-process (`Program.BuildApp(uiFiles)`) bound to 127.0.0.1:5155 only — the webview window and the `--web` browser mode both load the same served URL; nothing else changed in the API surface.
+- **Webview**: Photino.NET (decision 64, spike-verified single-file on win-x64) opens a native window loading `http://127.0.0.1:5155/`; server runs in the background, window close stops the host.
+- **Embedded UI**: `web/dist` is embedded into the exe at build time when present (conditional ItemGroup keeps Node-free builds working) and served from memory via `EmbeddedFileProvider` — never from disk paths next to the binary. When not embedded, the host behaves like a bare WebApi run (API up, "run npm build" note).
+- **Modes**: no args → window; `--web` → print URL + serve (browser auto-open parked in backlog); `--smoke-scan <dir>` → headless: boot host, serve UI check (confirm token injected), start a real scan through `/api/scan`, wait for completion, exit 0/nonzero — the release smoke path (slice 28 uses it on the published exe).
+- **Publish**: single-file, self-contained, untrimmed win-x64 (decision 8 fallback path); native libs self-extract (`IncludeNativeLibrariesForSelfExtract`); the referenced framework-dependent `Ballast.WebApi` contributes only its managed dll (`ValidateExecutableReferencesMatchSelfContained=false`).
+
 ## Known limitations (accepted)
 - NTFS hardlinks double-counted (backlog).
 - Cloud placeholder (OneDrive) sizes not interpreted (out of MVP).

@@ -39,9 +39,9 @@ dotnet test
 - Native-lib packaging under single-file publish is the classic failure mode — smoke-test the **published** exe, not just `dotnet run`.
 - Loopback binding stays 127.0.0.1-only; the webview loads it by URL, the browser mode reuses it — one server, two faces (decision 51).
 - If the spike kills Photino, take WebView2 without re-litigating; record and move.
-## Done notes (left empty; the coding agent fills this in using the format in AGENTS.md)
-- Changed:
-- Deviations from slice:
-- Run it:
-- Known issues / shortcuts:
-- Impacts later slices:
+## Done notes
+- Changed: new `Ballast.Desktop` host (Sdk.Web, Photino.NET 4.0.16 — decision 64) hosting `Ballast.WebApi` in-process via the new `Program.BuildApp(uiFiles)` (Program.cs extracted from top-level statements; behavior unchanged, port now `Program.Port`); `web/dist` embedded at build time (conditional ItemGroup — Node-free builds skip it) and served from memory via `EmbeddedFileProvider`; `Entry.Main` dispatches window (Photino → WebView2) / `--web` / `--smoke-scan`; `tests/Ballast.Desktop.Tests` (8 tests: arg parsing + asset resolution); CI publishes the exe and smoke-scans the published binary; docs: decisions 64, repo-map, architecture, AGENTS commands.
+- Deviations from slice: none in scope. Note on the publish mechanics: the exe-references-exe self-contained mismatch (NETSDK1150) needed `ValidateExecutableReferencesMatchSelfContained=false` in `Ballast.Desktop.csproj` — the referenced framework-dependent `Ballast.WebApi` contributes only its managed dll to the bundle. Publish output carries small sidecar files (`.pdb`s, `Ballast.WebApi.deps.json`/`.runtimeconfig.json`, `web.config`, a staticwebassets endpoints json) next to the single exe; they are inert at runtime and slice 28 can trim the artifact if wanted.
+- Run it: `cd web; npm run build; cd ..` then `dotnet run --project Ballast.Desktop` (webview window) / `--web` (URL to browser) / `--smoke-scan <dir>` (exit 0). Publish: `dotnet publish Ballast.Desktop -c Release -r win-x64` → single 105 MB exe; all three modes smoke-tested on the published binary (index 200 + confirm token injected, vite asset 200, guarded route 400 without the header). `dotnet test` → 266 passed (168 Core, 80 WebApi, 8 Desktop, 10 Integration incl. trash).
+- Known issues / shortcuts: browser auto-open in `--web` mode parked in backlog (per slice). The window mode can only be verified by the owner visually — agent verified process liveness + served 200 while the window was open, plus the spike's real window open/close. First launch of the published exe extracts native libs to temp (Photino `IncludeNativeLibrariesForSelfExtract`), so startup has a short one-time delay. Smoke scans write normal app-data rows (history/recents) wherever they run.
+- Impacts later slices: slice 28 release workflow should use `dotnet publish Ballast.Desktop -c Release -r win-x64` and run `--smoke-scan` on the artifact; `Program.BuildApp(IFileProvider?)` is the stable hook if anything else ever hosts the API in-process; `Program.Port` is the single port constant.
