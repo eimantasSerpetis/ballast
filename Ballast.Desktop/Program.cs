@@ -9,6 +9,10 @@ namespace Ballast.Desktop;
 /// </summary>
 internal static class Entry
 {
+    // STA is mandatory: WebView2's environment creation fails silently (black window) on
+    // an MTA thread, which is the console-app default. The Photino window + message loop
+    // also belong on this thread; the API server runs in the background instead.
+    [STAThread]
     public static int Main(string[] args)
     {
         var options = DesktopOptions.Parse(args);
