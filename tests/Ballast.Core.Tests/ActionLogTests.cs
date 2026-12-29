@@ -68,6 +68,22 @@ public sealed class ActionLogTests : IDisposable
             timestamp, @"C:\x", false, 1, timestamp, ActionLogEntry.TrashMethod, null, false, "no"));
 
     [Fact]
+    public void JsonNull_And_EmptyLines_Are_Skipped()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        var timestamp = DateTimeOffset.UtcNow;
+        File.WriteAllText(
+            _path,
+            "null\n" +
+            "\n" +
+            JsonSerializerMessage(timestamp) + "\n" +
+            "null\n");
+        var read = new ActionLog(_path).Read();
+        Assert.Single(read);
+        Assert.Equal(@"C:\x", read[0].FullPath);
+    }
+
+    [Fact]
     public void Missing_File_Reads_Empty()
     {
         Assert.Empty(new ActionLog(_path).Read());

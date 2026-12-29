@@ -328,6 +328,38 @@ public class ScannerTests
         Assert.Equal(0, result.Statistics.Errors);
     }
 
+    [Fact]
+    public void Scan_WindowsQuirk_Long_And_ReservedNames_Preserved()
+    {
+        var fs = new FakeFileSystem();
+        var longDir = new string('d', 180);
+        var longName = new string('f', 180) + ".txt";
+        fs.AddFile("C:/root/日本語/café 😀.bin", 10);
+        fs.AddFile("C:/root/trail./name .txt", 20);
+        fs.AddDirectory("C:/root/dir ");
+        fs.AddFile("C:/root/dir /inside.txt", 30);
+        fs.AddFile("C:/root/CON", 40);
+        fs.AddFile("C:/root/NUL.txt", 50);
+        fs.AddFile("C:/root/PRN/COM1.log", 60);
+        fs.AddFile($"C:/root/{longDir}/{longName}", 70);
+
+        var result = Scan(fs);
+
+        Assert.True(result.Completed);
+        Assert.Equal(280, result.Root.TotalSize);
+        Assert.Equal(7, result.Statistics.Files);
+        Assert.Contains(result.Root.Children, c => c.Name == "日本語");
+        Assert.Contains(result.Root.Children, c => c.Name == "trail.");
+        Assert.Contains(result.Root.Children, c => c.Name == "dir ");
+        Assert.Contains(result.Root.Children, c => c.Name == "CON");
+        Assert.Contains(result.Root.Children, c => c.Name == "NUL.txt");
+        var longNode = Assert.Single(result.Root.Children, c => c.Name == longDir);
+        Assert.Equal(longName, Assert.Single(longNode.Children).Name);
+        Assert.Equal($"C:\\root\\{longDir}\\{longName}", Assert.Single(longNode.Children).FullPath);
+        var trail = Assert.Single(result.Root.Children, c => c.Name == "trail.");
+        Assert.Equal("name .txt", Assert.Single(trail.Children).Name);
+    }
+
     /// <summary>Every complete node's TotalSize must equal the sum of its file bytes.</summary>
     private static void AssertAllCompleteNodesMatchSum(SizeNode node)
     {

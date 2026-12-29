@@ -98,9 +98,22 @@ public partial class Program
 
     // Inject the session confirm token into every served HTML page (Brief §6 transport):
     // the browser app reads window.__ballastConfirm and echoes it in X-Ballast-Confirm.
-    // The token is never logged and never exposed over any JSON route.
+    // The token is never logged and never exposed over any JSON route. Only HTML page
+    // requests are buffered — API routes (including the SSE progress stream) pass through
+    // untouched so streaming is never held back until the scan finishes.
     app.Use(async (context, next) =>
     {
+        var path = context.Request.Path;
+        var mayBeHtml = !path.StartsWithSegments("/api")
+            && (string.IsNullOrEmpty(path.Value)
+                || path.Value == "/"
+                || path.Value.EndsWith(".html", StringComparison.OrdinalIgnoreCase));
+        if (!mayBeHtml)
+        {
+            await next();
+            return;
+        }
+
         var original = context.Response.Body;
         await using var buffer = new MemoryStream();
         context.Response.Body = buffer;
@@ -270,7 +283,7 @@ public partial class Program
     // Slice 22 results queries: every endpoint below serves bounded DTOs over one finished
     // scan's retained tree — never a tree dump. Shared session guards (unknown id → 404,
     // still running → 409, evicted tree → 404).
-    IResult ServeFinishedTree(string id, ScanHost host, Func<ScanSession, IResult> serve)
+    IResult ServeFinishedTree(string id, ScanHost host, Func<ScanSession, ScanResult, IResult> serve)
     {
         var session = host.Get(id);
         if (session is null)
@@ -283,13 +296,14 @@ public partial class Program
             return Results.Conflict(new { error = "that scan is still running" });
         }
 
-        return session.Result is null
+        var result = session.Result;
+        return result is null
             ? Results.NotFound(new { error = "scan result is no longer retained" })
-            : serve(session);
+            : serve(session, result);
     }
 
     app.MapGet("/api/scan/{id}/stats", (string id, ScanHost host, ResultsService results) =>
-        ServeFinishedTree(id, host, session => Results.Json(results.GetStats(session.Result)!)));
+        ServeFinishedTree(id, host, (_, result) => Results.Json(results.GetStats(result)!)));
 
     app.MapGet("/api/scan/{id}/largest", (string id, string? kind, int? top, ScanHost host, ResultsService results) =>
     {
@@ -299,7 +313,7 @@ public partial class Program
             return Results.BadRequest(new { error = "kind must be 'file' or 'folder'" });
         }
 
-        return ServeFinishedTree(id, host, session => Results.Json(results.GetLargest(session.Result, kind, top)));
+        return ServeFinishedTree(id, host, (_, result) => Results.Json(results.GetLargest(result, kind, top)));
     });
 
     app.MapGet("/api/scan/{id}/filter", (
@@ -311,12 +325,12 @@ public partial class Program
         DateTimeOffset? before,
         ScanHost host,
         ResultsService results) =>
-        ServeFinishedTree(id, host, session =>
-            Results.Json(results.GetFiltered(session.Result, ext, minSize, maxSize, after, before))));
+        ServeFinishedTree(id, host, (_, result) =>
+            Results.Json(results.GetFiltered(result, ext, minSize, maxSize, after, before))));
 
     // Slice 31: summaries only (no per-rule item arrays — the old payload could reach tens of MB).
     app.MapGet("/api/scan/{id}/suggestions", (string id, ScanHost host, ResultsService results) =>
-        ServeFinishedTree(id, host, session => Results.Json(results.GetSuggestionSummaries(session.Result)!)));
+        ServeFinishedTree(id, host, (_, result) => Results.Json(results.GetSuggestionSummaries(result)!)));
 
     app.MapGet("/api/scan/{id}/suggestions/{ruleId}/rows", (
         string id,
@@ -341,10 +355,10 @@ public partial class Program
             return Results.BadRequest(new { error = "scope must be 'matchedFiles' or 'folderTotal'" });
         }
 
-        return ServeFinishedTree(id, host, session =>
+        return ServeFinishedTree(id, host, (_, result) =>
         {
             var page = results.GetSuggestionRows(
-                session.Result, ruleId, path, offset, limit, viewNorm, minBytes, scopeNorm);
+                result, ruleId, path, offset, limit, viewNorm, minBytes, scopeNorm);
             return page is null
                 ? Results.NotFound(new { error = "unknown rule or path" })
                 : Results.Json(page);
@@ -380,13 +394,14 @@ public partial class Program
             return Results.Conflict(new { error = "that scan is still running" });
         }
 
-        if (session.Result is null)
+        var scanResult = session.Result;
+        if (scanResult is null)
         {
             return Results.NotFound(new { error = "scan result is no longer retained" });
         }
 
         var items = results.ResolveSuggestionAdd(
-            session.Result, session.Id, request.RuleId, request.FolderPath, request.MinBytes, scopeNorm);
+            scanResult, session.Id, request.RuleId, request.FolderPath, request.MinBytes, scopeNorm);
         if (items is null)
         {
             return Results.NotFound(new { error = "unknown rule or folder" });

@@ -67,7 +67,7 @@
 - **Both delete paths exist (owner choice)**: per-item [Delete] + [Remove]; and [Delete all] behind a confirmation dialog.
 - Delete flow (safety chain unchanged from the Avalonia app): dry-run review → quota-aware permanent gate (`TrashQuotaEvaluator`) → delete (trash, or gated permanent) → per-item results → action log → best-effort undo.
 - Confirmation dialog: item count (prominent — one suggestions folder group can mean thousands of entries) + totals + per-risk breakdown + missing-item report; requires explicit confirm. Per-item delete results collapse to counts with failures listed. Destructive API requests additionally require the session confirm header (loopback-only, no CORS — Brief §6 transport guard, slice 24).
-- Undo button restores the last batch; "open log" shows the `actions.jsonl` tail.
+- Undo button restores the last batch (in-memory only; the UI states it is unavailable after an app restart); "open log" shows the `actions.jsonl` tail.
 
 ## States
 - Empty folder: "This folder is empty."

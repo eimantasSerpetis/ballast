@@ -83,7 +83,11 @@ public sealed class ActionLog(string filePath)
 
                 try
                 {
-                    entries.Add(JsonSerializer.Deserialize<ActionLogEntry>(line, SerializerOptions)!);
+                    var entry = JsonSerializer.Deserialize<ActionLogEntry>(line, SerializerOptions);
+                    if (entry is not null)
+                    {
+                        entries.Add(entry);
+                    }
                 }
                 catch (JsonException)
                 {

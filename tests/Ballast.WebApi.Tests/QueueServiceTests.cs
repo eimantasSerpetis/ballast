@@ -221,6 +221,56 @@ public sealed class QueueServiceTests : IDisposable
         Assert.Equal(1, NewService().List().Count);
     }
 
+    [Theory]
+    [InlineData("[null]")]
+    [InlineData("[{}]")]
+    [InlineData("[{\"path\":\"\"}]")]
+    [InlineData("[{\"path\":null}]")]
+    [InlineData("{\"not\":\"an array\"}")]
+    [InlineData("42")]
+    [InlineData("null")]
+    public void Load_CorruptOrPartialEntries_DegradesCleanly(string json)
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(Path.Combine(_directory, "queue.json"), json);
+        var service = NewService();
+
+        var all = service.List();
+        Assert.Equal(0, all.Count);
+
+        // The queue remains usable: the next add overwrites the corrupt file cleanly.
+        var outcomes = service.Add([Item("C:\\data\\a.log")]);
+        Assert.Equal("added", Assert.Single(outcomes).Outcome);
+        Assert.Equal(1, NewService().List().Count);
+    }
+
+    [Fact]
+    public void Add_MixedValidAndBadEntries_KeepsOnlyValidRows()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(
+            Path.Combine(_directory, "queue.json"),
+            """[{"path":"C:\\data\\keep.log","isDirectory":false,"bytes":10,"risk":"safe","sourceScanId":"s","addedUtc":"2026-01-01T00:00:00Z"},null,{}]""");
+        var service = NewService();
+
+        var entries = service.List().Entries;
+        var kept = Assert.Single(entries);
+        Assert.Equal("C:\\data\\keep.log", kept.Path);
+        Assert.Equal(10, kept.Bytes);
+    }
+
+    [Fact]
+    public void Add_DedupesCaseVariantsAcrossCalls_KeepsFirstStoredPath()
+    {
+        var service = NewService();
+        Assert.Equal("added", Assert.Single(service.Add([Item("C:\\Data\\Mixed.Case")])).Outcome);
+        Assert.Equal("duplicate", Assert.Single(service.Add([Item("c:\\data\\mixed.case")])).Outcome);
+        Assert.Equal("duplicate", Assert.Single(service.Add([Item("C:\\DATA\\MIXED.CASE")])).Outcome);
+
+        var entry = Assert.Single(service.List().Entries);
+        Assert.Equal("C:\\Data\\Mixed.Case", entry.Path);
+    }
+
     [Fact]
     public void Add_ZeroItems_ReturnsNoOutcomes()
     {

@@ -106,6 +106,68 @@ public sealed class ExplorerServiceTests
     }
 
     [Fact]
+    public void EmptyFolder_ReturnsZeroStats_NoRows()
+    {
+        var fs = Fs();
+        var service = new ExplorerService(fs);
+
+        var listing = service.List("C:\\data\\empty", CancellationToken.None)!;
+        Assert.False(listing.AccessDenied);
+        Assert.Equal(0, listing.Stats.FileCount);
+        Assert.Equal(0, listing.Stats.FolderCount);
+        Assert.Equal(0, listing.Stats.TotalSize);
+        Assert.Empty(listing.Rows);
+    }
+
+    [Fact]
+    public void DriveRoot_IsListable_AndNormalizedWithTrailingSlash()
+    {
+        var fs = new FakeFs();
+        fs.AddFile("C:\\a.txt", 10);
+        fs.AddDirectory("C:\\sub");
+        fs.AddFile("C:\\sub\\inner.txt", 99);
+        var service = new ExplorerService(fs);
+
+        var listing = service.List("C:\\", CancellationToken.None)!;
+        Assert.Equal("C:\\", listing.Path);
+        Assert.False(listing.AccessDenied);
+        Assert.Equal(1, listing.Stats.FileCount);
+        Assert.Equal(1, listing.Stats.FolderCount);
+        Assert.Equal(10, listing.Stats.TotalSize);
+        Assert.Contains(listing.Rows, r => r.Name == "a.txt" && r.Size == 10);
+        Assert.Contains(listing.Rows, r => r.Name == "sub" && r.IsDir);
+    }
+
+    [Fact]
+    public void MixedLockedAndNormalRows_LockedStubKeepsNoDetails_NormalRowsKeepTheirs()
+    {
+        var fs = Fs();
+        var modified = new DateTimeOffset(2026, 5, 6, 7, 8, 9, TimeSpan.Zero);
+        fs.AddFile("C:\\data\\dated.txt", 123, modified);
+        fs.AddAccessDeniedDirectory("C:\\data\\System Volume Information");
+        var service = new ExplorerService(fs);
+
+        var listing = service.List("C:\\data", CancellationToken.None)!;
+        Assert.Equal(4, listing.Stats.FolderCount);
+        Assert.Equal(3, listing.Stats.FileCount);
+        Assert.Equal(273, listing.Stats.TotalSize);
+
+        var stub = listing.Rows.Single(r => r.Name == "System Volume Information");
+        Assert.True(stub.AccessDenied);
+        Assert.True(stub.IsDir);
+        Assert.Equal(0, stub.Size);
+        Assert.Equal(default, stub.ModifiedUtc);
+
+        var dated = listing.Rows.Single(r => r.Name == "dated.txt");
+        Assert.False(dated.AccessDenied);
+        Assert.Equal(123, dated.Size);
+        Assert.Equal(modified, dated.ModifiedUtc);
+        // The other normal file/folder rows are still present and detailed.
+        Assert.Equal(50, listing.Rows.Single(r => r.Name == "big.bin").Size);
+        Assert.False(listing.Rows.Single(r => r.Name == "sub").AccessDenied);
+    }
+
+    [Fact]
     public void ClientDisconnect_AbortsEnumeration()
     {
         var service = new ExplorerService(Fs());

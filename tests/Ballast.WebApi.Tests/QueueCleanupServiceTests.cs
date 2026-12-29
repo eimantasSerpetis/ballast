@@ -252,6 +252,54 @@ public sealed class QueueCleanupServiceTests : IDisposable
         Assert.Single(_platform.RestoreRequests);
     }
 
+    [Fact]
+    public void Undo_AfterRestart_ReturnsEmpty_AndNeverRequeuesOrRestores()
+    {
+        Queue(("C:\\t\\a.tmp", 10, "safe"), ("C:\\t\\b.tmp", 20, "safe"));
+        var firstProcess = NewService();
+        var deleted = firstProcess.Delete(null, permanent: false, confirmed: true);
+        Assert.True(deleted.CanUndo);
+        Assert.Empty(NewQueue().List().Entries);
+
+        // Simulated host restart: a fresh service over the same queue + log, empty in-memory batch.
+        var afterRestart = NewService();
+        var undo = afterRestart.Undo();
+
+        Assert.False(undo.CanUndo);
+        Assert.Empty(undo.Results);
+        Assert.Empty(_platform.RestoreRequests);
+        Assert.Empty(NewQueue().List().Entries); // restored items are never re-queued
+
+        // The delete stays in the durable action log; undo is honestly unavailable.
+        var log = new ActionLog(_logPath).Read();
+        Assert.Equal(2, log.Count);
+        Assert.All(log, e => Assert.True(e.Success));
+        Assert.All(log, e => Assert.Equal(ActionLogEntry.TrashMethod, e.Method));
+    }
+
+    [Fact]
+    public void Undo_AfterAPermanentBatch_ReturnsEmpty_AndNeverRequeuesRestoredItems()
+    {
+        Queue(("C:\\t\\trash.tmp", 10, "safe"), ("C:\\t\\perm.iso", 5_000, "safe"));
+        var service = NewService();
+
+        var first = service.Delete(["C:\\t\\trash.tmp"], permanent: false, confirmed: true);
+        Assert.True(first.CanUndo);
+        var second = service.Delete(["C:\\t\\perm.iso"], permanent: true, confirmed: true);
+        Assert.False(second.CanUndo);
+
+        // The second batch replaced the first as "last batch"; a permanent batch is not restorable.
+        var undo = service.Undo();
+        Assert.Empty(undo.Results);
+        Assert.Empty(_platform.RestoreRequests);
+        Assert.Empty(NewQueue().List().Entries);
+
+        var log = new ActionLog(_logPath).Read();
+        Assert.Equal(2, log.Count);
+        Assert.Contains(log, e => e.Method == ActionLogEntry.TrashMethod && e.Success);
+        Assert.Contains(log, e => e.Method == ActionLogEntry.PermanentMethod && e.Success);
+    }
+
     // --- action-log contract ---
 
     [Fact]

@@ -327,7 +327,7 @@ export default function QueueView(props: { onChanged: () => void }) {
             </button>
             <span className="queue-review-hint">
               Review shows the risk breakdown, the recycle-bin quota check and missing entries — before anything is
-              deleted.
+              deleted. “Undo last batch” is available only until the app restarts.
             </span>
           </div>
         </>
@@ -348,7 +348,13 @@ export default function QueueView(props: { onChanged: () => void }) {
               Freed {formatBytes(results.freedBytes)}.
             </p>
           )}
-          {results.results.length === 0 && <p className="empty">Nothing to do.</p>}
+          {results.results.length === 0 && (
+            <p className="empty">
+              {resultsKind === 'undo'
+                ? 'Nothing to undo — the last delete batch is kept only in memory and a restart clears it.'
+                : 'Nothing to do.'}
+            </p>
+          )}
           {results.results.length > 0 && (
             <ResultCounts results={results.results} />
           )}
@@ -522,7 +528,7 @@ function ConfirmDialog(props: {
         {rows.trashItems.length > 0 && (
           <div className="queue-section">
             <h3>To recycle bin ({rows.trashItems.length})</h3>
-            <p>Restorable via “Undo last batch” afterwards.</p>
+            <p>Restorable via “Undo last batch” until the app restarts.</p>
             <PathList items={rows.trashItems} />
           </div>
         )}

@@ -181,8 +181,12 @@ public sealed class QueueService
             }
 
             using var stream = File.OpenRead(_filePath);
-            var entries = JsonSerializer.Deserialize<List<QueueEntry>>(stream, SerializerOptions);
-            return entries ?? [];
+            var entries = JsonSerializer.Deserialize<List<QueueEntry?>>(stream, SerializerOptions);
+            // Corrupt/partial rows (null elements, blank paths) are dropped rather than
+            // allowed to poison every later list/add operation.
+            return entries is null
+                ? []
+                : [.. entries.Where(e => e is not null && !string.IsNullOrWhiteSpace(e.Path)).Select(e => e!)];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
