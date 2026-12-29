@@ -7,9 +7,9 @@ import { useResizableColumns } from './useResizableColumns';
 import PathCell from './PathCell';
 
 const TREE_COLUMNS = [
-  { key: 'name', label: 'Name', defaultWidth: 420, minWidth: 120 },
-  { key: 'size', label: 'Size', defaultWidth: 90, minWidth: 64 },
-  { key: 'action', label: 'Actions', defaultWidth: 130, minWidth: 100 },
+  { key: 'name', label: 'Name', defaultWidth: 420, minWidth: 80 },
+  { key: 'size', label: 'Size', defaultWidth: 80, minWidth: 56 },
+  { key: 'action', label: 'Actions', defaultWidth: 120, minWidth: 100 },
 ];
 
 /**
@@ -144,14 +144,14 @@ export default function TreeView(props: { scanId: string; root: string; onQueued
       <div className="result-table tree-table">
         <div className="result-head" style={gridStyle}>
           <span className="col-name">
-            Name<span {...handleProps(0, 'Name')} />
+            <span className="col-label">Name</span>
+            <span {...handleProps(0, 'Name')} />
           </span>
           <span className="col-size">
-            Size<span {...handleProps(1, 'Size')} />
+            <span className="col-label">Size</span>
+            <span {...handleProps(1, 'Size')} />
           </span>
-          <span className="col-action" aria-label="Actions">
-            <span {...handleProps(2, 'Actions')} />
-          </span>
+          <span className="col-action" aria-label="Actions" />
         </div>
         <div className="tree-list" ref={listRef} onScroll={onScroll}>
           <div style={{ height: totalHeight, position: 'relative' }}>

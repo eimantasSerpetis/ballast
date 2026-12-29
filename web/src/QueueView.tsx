@@ -30,12 +30,12 @@ import PathCell from './PathCell';
  */
 
 const QUEUE_COLUMNS = [
-  { key: 'path', label: 'Path', defaultWidth: 360, minWidth: 100 },
-  { key: 'risk', label: 'Risk', defaultWidth: 62, minWidth: 48 },
-  { key: 'size', label: 'Size', defaultWidth: 84, minWidth: 64 },
-  { key: 'scan', label: 'Source scan', defaultWidth: 88, minWidth: 64 },
-  { key: 'added', label: 'Added', defaultWidth: 96, minWidth: 76 },
-  { key: 'action', label: 'Actions', defaultWidth: 132, minWidth: 112 },
+  { key: 'path', label: 'Path', defaultWidth: 360, minWidth: 80 },
+  { key: 'risk', label: 'Risk', defaultWidth: 56, minWidth: 44 },
+  { key: 'size', label: 'Size', defaultWidth: 76, minWidth: 56 },
+  { key: 'scan', label: 'Source scan', defaultWidth: 78, minWidth: 56 },
+  { key: 'added', label: 'Added', defaultWidth: 84, minWidth: 64 },
+  { key: 'action', label: 'Actions', defaultWidth: 120, minWidth: 104 },
 ];
 
 /** One delete/confirm target: the whole queue or a single path. */
@@ -313,23 +313,26 @@ export default function QueueView(props: { onChanged: () => void }) {
           <div className="result-table queue-table">
             <div className="result-head" style={gridStyle}>
               <span className="col-name">
-                Path<span {...handleProps(0, 'Path')} />
+                <span className="col-label">Path</span>
+                <span {...handleProps(0, 'Path')} />
               </span>
               <span className="col-risk">
-                Risk<span {...handleProps(1, 'Risk')} />
+                <span className="col-label">Risk</span>
+                <span {...handleProps(1, 'Risk')} />
               </span>
               <span className="col-size">
-                Size<span {...handleProps(2, 'Size')} />
+                <span className="col-label">Size</span>
+                <span {...handleProps(2, 'Size')} />
               </span>
               <span className="col-scan">
-                Source scan<span {...handleProps(3, 'Source scan')} />
+                <span className="col-label">Source scan</span>
+                <span {...handleProps(3, 'Source scan')} />
               </span>
               <span className="col-mod">
-                Added<span {...handleProps(4, 'Added')} />
+                <span className="col-label">Added</span>
+                <span {...handleProps(4, 'Added')} />
               </span>
-              <span className="col-action" aria-label="Actions">
-                <span {...handleProps(5, 'Actions')} />
-              </span>
+              <span className="col-action" aria-label="Actions" />
             </div>
             <div className="windowed-body" ref={listRef} onScroll={onScroll}>
               <div style={{ height: totalHeight, position: 'relative' }}>

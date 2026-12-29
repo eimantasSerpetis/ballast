@@ -12,10 +12,11 @@ import {
 /**
  * Shared resizable table columns (slice 35, decision 82): every table in the results,
  * suggestions and queue views uses the same CSS-grid track string. The first column is
- * the flexible one (`minmax(min, 1fr)`); dragging any header border changes the width
- * of the column after that border (or trades width with the first column). Widths are
- * persisted per table in localStorage, double-click resets the table to defaults, and
- * keyboard users can focus a handle and use ArrowLeft / ArrowRight.
+ * the flexible one (`minmax(min, 1fr)`); dragging a header border resizes the two
+ * columns on either side of that border (the flexible first track absorbs the change
+ * against the second column). Widths are persisted per table in localStorage,
+ * double-click resets the table to defaults, and keyboard users can focus a handle and
+ * use ArrowLeft / ArrowRight. The last column has no right-edge handle.
  */
 
 export interface ColumnSpec {
@@ -69,6 +70,35 @@ function saveWidths(tableId: string, widths: WidthMap) {
   }
 }
 
+/** Moves the border between `index` and `index + 1` by dx pixels, keeping the table total. */
+function applyBorderDelta(
+  start: WidthMap,
+  columns: ColumnSpec[],
+  index: number,
+  dx: number,
+): WidthMap {
+  if (index < 0 || index >= columns.length - 1) return start;
+  if (index === 0) {
+    // The first track is flexible: growing it means shrinking the second column.
+    const right = columns[1];
+    const startRight = start[right.key] ?? right.defaultWidth;
+    return { ...start, [right.key]: clamp(Math.round(startRight - dx), right.minWidth, MAX_WIDTH) };
+  }
+  const left = columns[index];
+  const right = columns[index + 1];
+  const startLeft = start[left.key] ?? left.defaultWidth;
+  const startRight = start[right.key] ?? right.defaultWidth;
+  const minDx = Math.max(left.minWidth - startLeft, startRight - MAX_WIDTH);
+  const maxDx = Math.min(right.minWidth - startRight, MAX_WIDTH - startLeft);
+  if (minDx > maxDx) return start;
+  const delta = clamp(dx, minDx, maxDx);
+  return {
+    ...start,
+    [left.key]: Math.round(startLeft + delta),
+    [right.key]: Math.round(startRight - delta),
+  };
+}
+
 export function useResizableColumns(tableId: string, columns: ColumnSpec[]) {
   const [widths, setWidths] = useState<WidthMap>(() => loadWidths(tableId, columns));
   const widthsRef = useRef(widths);
@@ -76,7 +106,6 @@ export function useResizableColumns(tableId: string, columns: ColumnSpec[]) {
   const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    widthsRef.current = widths;
     saveWidths(tableId, widths);
   }, [tableId, widths]);
 
@@ -85,6 +114,11 @@ export function useResizableColumns(tableId: string, columns: ColumnSpec[]) {
   }, [columns]);
 
   useEffect(() => () => cleanupRef.current?.(), []);
+
+  const commitWidths = useCallback((next: WidthMap) => {
+    widthsRef.current = next;
+    setWidths(next);
+  }, []);
 
   // Track string: first column flexes, the rest are fixed pixel widths.
   const template = columns
@@ -96,48 +130,24 @@ export function useResizableColumns(tableId: string, columns: ColumnSpec[]) {
     .join(' ');
   const gridStyle = { '--cols': template } as CSSProperties;
 
-  const setColumnWidth = useCallback((column: ColumnSpec, value: number) => {
-    const next = clamp(Math.round(value), column.minWidth, MAX_WIDTH);
-    setWidths((prev) => (prev[column.key] === next ? prev : { ...prev, [column.key]: next }));
-  }, []);
-
-  // Resizing the first column's right border actually grows/shrinks the second column;
-  // the flexible first track absorbs the difference.
-  const targetFor = useCallback(
-    (index: number, cols: ColumnSpec[]) => {
-      if (cols.length < 2) return null;
-      const targetIndex = index === 0 ? 1 : index;
-      const column = cols[targetIndex];
-      if (!column) return null;
-      return { column, direction: index === 0 ? -1 : 1 };
-    },
-    [],
-  );
-
   const resetAll = useCallback(() => {
-    setWidths(defaultsFor(columnsRef.current));
-  }, []);
+    commitWidths(defaultsFor(columnsRef.current));
+  }, [commitWidths]);
 
   const handleProps = useCallback(
     (index: number, label: string) => {
-      const currentTarget = () => {
-        const cols = columnsRef.current;
-        return targetFor(index, cols);
-      };
-
       const onPointerDown = (e: PointerEvent<HTMLSpanElement>) => {
         if (e.button !== 0) return;
-        const target = currentTarget();
-        if (!target) return;
+        const cols = columnsRef.current;
+        if (index < 0 || index >= cols.length - 1) return;
         e.preventDefault();
         e.stopPropagation();
         const startX = e.clientX;
-        const startWidth = widthsRef.current[target.column.key] ?? target.column.defaultWidth;
-        const { column, direction } = target;
+        const startWidths = { ...widthsRef.current };
 
         const onMove = (ev: globalThis.PointerEvent) => {
           ev.preventDefault();
-          setColumnWidth(column, startWidth + (ev.clientX - startX) * direction);
+          commitWidths(applyBorderDelta(startWidths, cols, index, ev.clientX - startX));
         };
         const finish = () => {
           window.removeEventListener('pointermove', onMove);
@@ -162,13 +172,12 @@ export function useResizableColumns(tableId: string, columns: ColumnSpec[]) {
 
       const onKeyDown = (e: KeyboardEvent<HTMLSpanElement>) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-        const target = currentTarget();
-        if (!target) return;
+        const cols = columnsRef.current;
+        if (index < 0 || index >= cols.length - 1) return;
         e.preventDefault();
         e.stopPropagation();
-        const step = (e.key === 'ArrowRight' ? 1 : -1) * KEY_STEP * target.direction;
-        const startWidth = widthsRef.current[target.column.key] ?? target.column.defaultWidth;
-        setColumnWidth(target.column, startWidth + step);
+        const dx = e.key === 'ArrowRight' ? KEY_STEP : -KEY_STEP;
+        commitWidths(applyBorderDelta(widthsRef.current, cols, index, dx));
       };
 
       return {
@@ -183,7 +192,7 @@ export function useResizableColumns(tableId: string, columns: ColumnSpec[]) {
         onKeyDown,
       };
     },
-    [resetAll, setColumnWidth, targetFor],
+    [commitWidths, resetAll],
   );
 
   return { gridStyle, handleProps, widths, resetAll };

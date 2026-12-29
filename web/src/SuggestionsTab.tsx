@@ -34,10 +34,10 @@ type Risk = (typeof RISK_ORDER)[number];
 const RISK_LABEL: Record<Risk, string> = { safe: 'Safe', review: 'Review', risky: 'Risky' };
 
 const SUGGESTION_COLUMNS = [
-  { key: 'main', label: 'Path', defaultWidth: 220, minWidth: 100 },
-  { key: 'size', label: 'Size', defaultWidth: 68, minWidth: 48 },
-  { key: 'mod', label: 'Modified', defaultWidth: 76, minWidth: 64 },
-  { key: 'action', label: 'Actions', defaultWidth: 32, minWidth: 28 },
+  { key: 'main', label: 'Path', defaultWidth: 220, minWidth: 56 },
+  { key: 'size', label: 'Size', defaultWidth: 56, minWidth: 40 },
+  { key: 'mod', label: 'Modified', defaultWidth: 62, minWidth: 48 },
+  { key: 'action', label: 'Actions', defaultWidth: 28, minWidth: 24 },
 ];
 
 type ResizableHandleProps = ReturnType<typeof useResizableColumns>['handleProps'];
@@ -542,17 +542,18 @@ function RuleCard(props: {
       {message && <p className="suggestion-message" role="status">{message}</p>}
       <div className="suggestion-col-head" style={gridStyle}>
         <span>
-          Path<span {...handleProps(0, 'Path')} />
+          <span className="col-label">Path</span>
+          <span {...handleProps(0, 'Path')} />
         </span>
         <span>
-          Size<span {...handleProps(1, 'Size')} />
+          <span className="col-label">Size</span>
+          <span {...handleProps(1, 'Size')} />
         </span>
         <span>
-          Modified<span {...handleProps(2, 'Modified')} />
+          <span className="col-label">Modified</span>
+          <span {...handleProps(2, 'Modified')} />
         </span>
-        <span aria-label="Actions">
-          <span {...handleProps(3, 'Actions')} />
-        </span>
+        <span aria-label="Actions" />
       </div>
       <div className="suggestion-list windowed-body" ref={listRef} onScroll={onScroll}>
         {flat.length === 0 && <p className="empty">Nothing matches this filter.</p>}

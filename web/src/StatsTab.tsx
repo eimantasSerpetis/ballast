@@ -23,11 +23,11 @@ import PathCell from './PathCell';
 
 const TOP_OPTIONS = [25, 50, 100, 250, 500, 1000];
 const STATS_COLUMNS = [
-  { key: 'name', label: 'Path', defaultWidth: 400, minWidth: 110 },
-  { key: 'risk', label: 'Risk', defaultWidth: 62, minWidth: 48 },
-  { key: 'size', label: 'Size', defaultWidth: 90, minWidth: 64 },
-  { key: 'mod', label: 'Modified', defaultWidth: 110, minWidth: 84 },
-  { key: 'action', label: 'Actions', defaultWidth: 96, minWidth: 80 },
+  { key: 'name', label: 'Path', defaultWidth: 400, minWidth: 80 },
+  { key: 'risk', label: 'Risk', defaultWidth: 56, minWidth: 44 },
+  { key: 'size', label: 'Size', defaultWidth: 80, minWidth: 56 },
+  { key: 'mod', label: 'Modified', defaultWidth: 96, minWidth: 76 },
+  { key: 'action', label: 'Actions', defaultWidth: 88, minWidth: 76 },
 ];
 
 export default function StatsTab(props: { scanId: string; onQueued: () => void }) {
@@ -151,20 +151,22 @@ export default function StatsTab(props: { scanId: string; onQueued: () => void }
         <div className="result-table">
           <div className="result-head" style={gridStyle}>
             <span className="col-name">
-              Path<span {...handleProps(0, 'Path')} />
+              <span className="col-label">Path</span>
+              <span {...handleProps(0, 'Path')} />
             </span>
             <span className="col-risk">
-              Risk<span {...handleProps(1, 'Risk')} />
+              <span className="col-label">Risk</span>
+              <span {...handleProps(1, 'Risk')} />
             </span>
             <span className="col-size">
-              Size<span {...handleProps(2, 'Size')} />
+              <span className="col-label">Size</span>
+              <span {...handleProps(2, 'Size')} />
             </span>
             <span className="col-mod">
-              Modified<span {...handleProps(3, 'Modified')} />
+              <span className="col-label">Modified</span>
+              <span {...handleProps(3, 'Modified')} />
             </span>
-            <span className="col-action" aria-label="Actions">
-              <span {...handleProps(4, 'Actions')} />
-            </span>
+            <span className="col-action" aria-label="Actions" />
           </div>
           <div className="windowed-body" ref={listRef} onScroll={onScroll}>
             <div style={{ height: totalHeight, position: 'relative' }}>
