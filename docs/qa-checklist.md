@@ -59,7 +59,7 @@ Commands assume the repository root as the current directory and PowerShell. Rep
 
 - [x] **C1. `--web` serves the UI.** Steps: run `dotnet run --project Ballast.Desktop -- --web` (or the published exe with `--web`). Expected: console prints `http://127.0.0.1:5155`; opening that URL in a browser shows the same app UI; only loopback is bound.
 - [x] **C2. Shared state across tabs.** Steps: open the URL in two browser tabs; add an item to the queue in tab 1, reload tab 2, open the Queue page. Expected: tab 2 shows the same queue/count; history/recents are shared.
-- [ ] **C3. One active scan (409).** Steps: in tab 2 navigate the explorer to the target folder **first**; then in tab 1 start a scan of `C:\Windows\System32`; while it runs, in tab 2 click `Scan this folder`. Expected: tab 2 shows `A scan is already running.` and no second scan starts; tab 1's scan continues. Re-walk after slice 34.
+- [x] **C3. One active scan (409).** Steps: in tab 2 navigate the explorer to the target folder **first**; then in tab 1 start a scan of `C:\Windows\System32`; while it runs, in tab 2 click `Scan this folder`. Expected: tab 2 shows `A scan is already running.` and no second scan starts; tab 1's scan continues. Re-walk after slice 34.
 - [x] **C4. Browser close does not kill the host.** Steps: close the browser tab while `--web` runs, then reopen the URL. Expected: the host keeps serving; recents/history/queue are still there; stop it with `Ctrl+C` in the console.
 - [x] **C5. Confirm token is not exposed over JSON.** Steps: open `http://127.0.0.1:5155/api/queue` in a browser tab. Expected: JSON queue payload only; no confirm token field. View page source of `/` and confirm the token appears only as `window.__ballastConfirm` inside the served HTML.
 
@@ -84,7 +84,7 @@ Commands assume the repository root as the current directory and PowerShell. Rep
 ## F. Scan, progress, cancel
 
 - [x] **F1. Folder scan progress.** Steps: from `<QA>` click `Scan this folder`. Expected: button changes to `Cancel`; inline progress shows counters (files, bytes, elapsed, current directory) and an indeterminate bar (no fake percent for folder scans); on completion the results view opens for `<QA>`.
-- [ ] **F2. Drive-root scan shows real percent.** Steps: navigate to `C:\` and click `Scan this folder`; watch briefly, then click `Cancel`. Expected: a real percent appears for the drive root (capped at 99% until done); counters/current directory update live; `Cancel` stops promptly and returns to the explorer with `Scan this folder` restored; History records a cancelled row. Re-walk after slice 34.
+- [x] **F2. Drive-root scan shows real percent.** Steps: navigate to `C:\` and click `Scan this folder`; watch briefly, then click `Cancel`. Expected: a real percent appears for the drive root (capped at 99% until done); counters/current directory update live; `Cancel` stops promptly and returns to the explorer with `Scan this folder` restored; History records a cancelled row. Re-walk after slice 34.
 - [x] **F3. Browsing stays enabled during a scan; cancel mid-scan then rescan.** Steps: start a scan of `C:\Windows\System32`, navigate the Explorer to `<QA>` while it runs, click `Cancel`, wait for explorer state, then click `Scan this folder` on `<QA>`. Expected: explorer navigation works during the scan; cancel returns cleanly; rescanning the same/other target immediately succeeds.
 - [x] **F4. Skipped items on `<QA>`.** Steps: scan `<QA>`. Expected: header/bottom bar shows a skipped badge (`⚠ N skipped`, at least 1 for the locked folder); the summary lists errors; expanding the skipped badge explains items could not be read; the Tree marks the locked entry with a warning badge.
 - [x] **F5. Scan a locked folder as target (API-driven).** Steps: ensure the app is running on `http://127.0.0.1:5155`, then run:
@@ -111,7 +111,7 @@ Commands assume the repository root as the current directory and PowerShell. Rep
 - [x] **H4. Size filter — Matched files scope.** Steps: in the Safe column set `Size at least` to `Custom…` and enter `0.001` MB; keep view `Folders` and scope `Matched files`. Expected: column header shows `Showing X of Y`; only folders holding at least one matched file above the threshold remain (`BatchB` is excluded because its `.dmp` files are ~200 bytes each); filtered row figures reflect the filtered matches only.
 - [x] **H5. Size filter — Folder total scope.** Steps: with the same `0.001` MB filter, switch the scope to `Folder total`. Expected: `BatchB` now qualifies because its matched files total more than the threshold; row figures show the folder totals; `Dumps` shows its filtered total; header still shows `Showing X of Y`.
 - [x] **H6. Files view.** Steps: switch the Safe column to `Files` and clear the size filter (`Any size`). Expected: the card lists the largest matched files (top 10 + `… show more`) instead of folder rows; `big.dmp` is listed; expanding/grouping folder rows is not used in Files view.
-- [ ] **H7. Checking a folder row queues matched files, never the folder.** Steps: in the Safe column with `Folders` view and `Any size`, check the `Dumps` folder row (or `BatchA`), then press `Add checked`. Expected: button shows the selected file count/size; after click the status message reports the added count; sidebar Queue badge increases by the matched file count; open the Queue page and confirm entries are individual `.dmp` file paths (no `Dumps` folder entry). Re-walk after slice 35.
+- [x] **H7. Checking a folder row queues matched files, never the folder.** Steps: in the Safe column with `Folders` view and `Any size`, check the `Dumps` folder row (or `BatchA`), then press `Add checked`. Expected: button shows the selected file count/size; after click the status message reports the added count; sidebar Queue badge increases by the matched file count; open the Queue page and confirm entries are individual `.dmp` file paths (no `Dumps` folder entry). Re-walk after slice 35.
 - [x] **H8. Filter applies to group queueing.** Steps: repeat H7 with the `0.001` MB size filter active in `Matched files` scope on `BatchA` (check the folder row and `Add checked`). Expected: only filtered matched files are queued (e.g. only `big.dmp`), not the whole folder or excluded files. Re-walk after slice 33.
 - [x] **H9. Folder-subtree rules queue the folder itself.** Steps: in the Safe column check the `Temp folders` rule row (`Temp`) and press `Add checked`. Expected: one folder entry `...\Temp` with `folder` badge is queued (this rule targets folders); different from file-rule group selection in H7.
 - [x] **H10. Protected rows cannot be queued.** Steps: scan a drive root that contains a protected root (e.g. `C:\`), then hover a row with a lock glyph (e.g. under `C:\Windows` or `C:\Program Files`). Expected: lock glyph is shown with explanation, row checkbox is disabled/unchecked, and it cannot be added to the queue. Note: `<QA>\locked` is ACL-locked (unreadable), not a protected path — decision 33 protects protected roots and their ancestors only, so an ACL-locked descendant stays selectable; the scan skips it as unreadable.
@@ -157,7 +157,7 @@ Commands assume the repository root as the current directory and PowerShell. Rep
 - [x] **K1. Retained results reopen.** Steps: scan `<QA>` (and one more folder) in the same session; click the matching History row. Expected: for a session still among the newest 3 retained trees, results open directly without rescanning.
 - [x] **K2. Metadata-only restart prompt.** Steps: restart the app and click any History row. Expected: dialog `Results not retained` offers `Not now` / `Scan again`; `Scan again` starts a fresh scan of that path; history remains metadata-only.
 - [x] **K3. Retention eviction prompts rescan.** Steps: in one session complete scans of 4 different folders, then click the oldest History row. Expected: its results are no longer retained, so the rescan prompt appears; the newest 3 still reopen directly.
-- [ ] **K4. Cancelled history row.** Steps: cancel a scan, then click its History row (if still retained). Expected: results open with the `This scan was cancelled — results are partial.` note; otherwise the rescan prompt appears. Re-walk after slice 34.
+- [x] **K4. Cancelled history row.** Steps: cancel a scan, then click its History row (if still retained). Expected: results open with the `This scan was cancelled — results are partial.` note; otherwise the rescan prompt appears. Re-walk after slice 34.
 
 ## L. Error and empty states
 
@@ -225,10 +225,10 @@ Re-walk groups: slice 33 → J7–J13, L, O, F5, G1, G6, H8; slice 34 → C3, F2
 
 | Field | Value |
 |-------|-------|
-| Build / commit | |
-| Published exe path | |
-| Date | |
-| Walked by | |
-| Items passed | / |
-| Items failed / skipped (with item numbers and notes) | |
-| Release blocker? (yes/no) | |
+| Build / commit | 4d1ffcfcaa321441cfb065264207c2590a482d7b|
+| Published exe path | \Ballast.Desktop\bin\Release\net10.0\win-x64\publish\Ballast.Desktop.exe|
+| Date | 2026-12-29|
+| Walked by | owner|
+| Items passed | all except one (which i didnt check) |
+| Items failed / skipped (with item numbers and notes) | 1 (O4, because  dont think this is needed at this time)|
+| Release blocker? (yes/no) | no|

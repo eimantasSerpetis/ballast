@@ -1,42 +1,72 @@
-# Slice 28: Release v0.2.0 (React UI)
-Effort: medium (workflow rework + owner verification gate; replaces cancelled slices 17–18)
+# Slice 28: Release v0.2.0 (React UI) + logo, README, changelog
+Effort: medium (workflow rework + docs/branding assets + two owner checkpoints; no engine/UI code. The tag is the last step and only after owner approval)
 ## Goal
-Ship the React-cutover app as v0.2.0 through the tag-triggered release workflow, behind an explicit owner verification gate.
+Ship the React-cutover app as v0.2.0 through the tag-triggered release workflow: brand mark (orange, ballast motif), rewritten README, first user-facing changelog section, plus the `/plan` template argument and checklist bookkeeping. Two owner checkpoints gate the tag (decision 84).
 ## Depends on
-Slices 20–27 and 29–35 all done (order per decisions 77 and 79; 26 shipped nothing on its NO-GO verdict — decision 63 records it). Slices 33–35 fix the findings of the first owner walkthrough (decisions 79–82); only the re-walk of the failed items remains as this slice's gate.
+Slices 20–27 and 29–35 done. QA gate: owner sign-off on `4d1ffcf` in `docs/qa-checklist.md` (no release blocker; only optional O4 skipped).
 ## Scope (in)
-- Owner verification gate (before tagging): the owner re-walks the items tagged `Re-walk after slice NN` and the still-unchecked sections J, L, O in `docs/qa-checklist.md` on the published win-x64 build (first full walkthrough done 2026-12-29; findings triaged in decisions 79–82 → slices 33–35). Small cosmetics found in the re-walk are fixed inside this slice; anything larger becomes a slice before the tag.
-- `.github/workflows/release.yml` rebuild:
-  - Build web UI (`npm ci && npm run build`) → publish `Ballast.Desktop` (win-x64 single-file, self-contained, untrimmed) → smoke-test the publish output via `--smoke-scan` → zip → GitHub release with auto notes.
-  - Other RIDs: compile-only where the host builds (record which), same policy as the old workflow.
-- `CHANGELOG.md` (decision 68): hand-written, user-facing v0.2.0 section summarizing the React cutover era (slices 19–30) — what the app does now, safety model, how to get it. Not a commit log.
-- README refresh (decision 68): run instructions (exe / `--web`), requirements (WebView2 Evergreen runtime — confirmed in slice 27), a roadmap section (near-term: MFT fast scan, treemap React port, duplicate finder; later: see `docs/scope.md`). Screenshot candidate stays parked in backlog.
-- Tag `v0.2.0` once the gate passes; watch the workflow to a green release.
+### 0. Checklist bookkeeping
+- Tick C3, F2, H7, K4 in `docs/qa-checklist.md` as passed on `4d1ffcf` (owner sign-off; slice 34/35 re-walks). O4 stays unchecked/skipped (optional). Add one line to the "Walkthrough log": re-walk of the slice 33–35 items passed on `4d1ffcf`; O4 skipped as not needed at this time.
+- **Commit the planner's uncommitted docs first** (own commit before any slice work, message `Plan: slice 28 amended — release scope, decisions 84`): `docs/decisions.md` (decision 84), `docs/slices/28-release-v020.md` (this rewrite), `docs/qa-checklist.md` (owner sign-off edit). `qa-checklist.md` was saved with CRLF line endings — normalize it to LF (`.gitattributes` `* text=auto eol=lf`, decision 26) in the same commit; expect the whole file to show as changed. Never commit anything from `%LOCALAPPDATA%\Ballast`.
+### 1. `/plan` accepts a statement (decision 84 e)
+- `.pi/prompts/plan.md`: add `argument-hint: "<task>"` and a line that passes the owner's statement in (`$@`, or `${@:-…}` with a default task such as "orient on the current state and propose the next step"). Planner reads stay as they are — do **not** thin the "Read first" list.
+- Verify: `/reload`, then `/plan <text>` reaches the model as part of the prompt.
+### 2. Logo (owner checkpoint #1)
+- Draft 2–3 SVG concepts: simple, modern, a ballast motif (keel weight / hull weight / stacked weights), **orange** as the main color — not the app's purple (decision 84). Must read at 16×16 px and in monochrome; no text baked into the mark.
+- Present drafts to the owner as a contact sheet (`docs/brand/logo-drafts.svg` or PNG previews). The owner picks one and may request revisions (max 2 revision rounds).
+- Final assets from the chosen mark (hand-written SVG; no gradients/filters that break at small sizes):
+  - `docs/brand/ballast-logo.svg` (hero, higher quality/detail for the README), `docs/brand/ballast-mark.svg` (small-size variant), `docs/brand/ballast-logo-256.png`
+  - `web/public/favicon.svg` (+ `.ico` or PNG equivalents) replacing the leftover Vite icon, referenced by `index.html`
+  - Desktop window icon from the mark — verify the actual Photino.NET 4.0.16 API before using it; if there is no icon API, skip and note it
+  - Optional: the app sidebar header shows the mark — only if trivial; skip if it disturbs layout
+### 3. README rewrite (decisions 68, 84)
+- The current README is stale (`Ballast.exe`, treemap views, `Ballast.App`). Rewrite: logo hero, one-line pitch, screenshot placeholder (screenshots stay parked in backlog), Download & run (zip name, `Ballast.Desktop.exe`, no install/admin, self-contained), run modes (exe / `--web`), requirements (Windows 10+ x64, WebView2 Evergreen runtime), safety model in user words (Brief §6), platform note, roadmap (near-term: MFT fast scan, treemap React port, duplicate finder, more suggestion rules; link to `docs/scope.md`), link to `CHANGELOG.md`, Build section, license.
+- **Platform note (decision 84 b)**, verbatim intent: "Linux and macOS builds are for testing only and have not been tested by the maintainer." Keep it until a non-Windows build has actually been tested.
+### 4. `CHANGELOG.md` (decisions 68, 84 a)
+- New file at repo root. Intro + the untested-non-Windows note from scope 3. Then `## v0.2.0`, grouped **Added / Changed / Fixed**, model-written and user-facing: what the app does now (scan, explorer, results tabs, suggestions with safe/review/risky, cleanup queue, recycle-bin delete + undo, light/dark theme), important changes since v0.1.0 (new UI replacing the old desktop app, desktop shell, scan history), notable fixes. **No slice numbers, no internal class/API names, no commit log.**
+- Later releases append a new section on top; the untested-non-Windows note stays at the top of the file until it changes.
+### 5. Release workflow (`.github/workflows/release.yml`)
+- Rebuild for the desktop-shell path: Node 22, `npm ci && npm run build` → `dotnet publish Ballast.Desktop -c Release -r win-x64` → smoke test via `--smoke-scan <fixture>` → zip `Ballast.Desktop.exe` (+ only what the smoke test proves required) as `Ballast_win-x64.zip` → GitHub release for tag `vX.Y.Z` with the matching `CHANGELOG.md` section as its body. The workflow **fails** if no section matches the tag.
+- Other RIDs (linux-x64, osx-arm64, osx-x64): compile-only (record exactly what was built), labeled experimental in the release body.
+- Do not resurrect the old `Ballast.App` job (slice 25). `ci.yml` stays as is.
+- Test the workflow with a throwaway tag `v0.2.0-rc.1` that creates a **draft** release only; delete the rc tag and draft release after the green run. The real tag is pushed only at task 8.
 ## Out of scope
-New features; anything failing the walkthrough becomes a slice before this one, not inside it; auto-update.
+New features; auto-update; code signing; screenshots (parked); thinning the planner's reads; MFT fast scan (slice 11, post-release); AI verification/treemap UI work.
 ## Tasks (ordered, concrete)
-1. Rework `release.yml` for the desktop-shell build path.
-2. Local dry run: publish + smoke locally, verify zip contents.
-3. Owner verification gate (qa-checklist on the published exe); fix round.
-4. Write `CHANGELOG.md`; refresh README (instructions + roadmap).
-5. Tag `v0.2.0`; watch the release run.
+1. Commit the three uncommitted planner/owner docs files as they stand (scope 0, second bullet); then checklist bookkeeping (scope 0, first bullet).
+2. `/plan` argument (scope 1); verify with `/reload` + `/plan <text>`.
+3. Logo drafts → owner picks one (checkpoint #1) → final assets (favicon, window icon, PNG).
+4. README rewrite.
+5. `CHANGELOG.md` v0.2.0 section (draft; owner review in task 7).
+6. Release workflow rebuild; test with the throwaway `v0.2.0-rc.1` draft-release tag; delete the rc tag and draft afterwards.
+7. Local publish + smoke (commands below); owner reviews logo assets, rendered README, changelog section and the published exe (checkpoint #2). Fixes applied in-slice.
+8. Commit/push (`Slice 28: Release v0.2.0`); tag `v0.2.0`; push the tag; `gh run watch` to a green, published release.
 ## Acceptance criteria (testable)
-- Pushing `v0.2.0` produces a green run: win-x64 zip attached to a GitHub release, smoke test passed, auto notes generated.
-- The downloaded exe passes the owner's `docs/qa-checklist.md` walkthrough.
-- `CHANGELOG.md` carries a complete v0.2.0 section; README run instructions verified against the released exe; roadmap section present.
+- `/plan <statement>` passes the statement to the model; `/plan` alone still works with the default orientation task.
+- Logo: owner-approved orange ballast-motif mark as `docs/brand/ballast-logo.svg`, small mark and 256px PNG; favicon replaced; window icon set (or its absence noted with the verified reason).
+- README: logo hero, correct exe/zip names, desktop + `--web` run modes, WebView2 requirement, safety model, untested non-Windows note, roadmap, changelog link; no references to `Ballast.App`, `Ballast.exe` or a shipped treemap.
+- `CHANGELOG.md`: intro + untested non-Windows note + `## v0.2.0` (Added/Changed/Fixed), user-facing, no slice numbers or internal names.
+- Workflow: the throwaway `v0.2.0-rc.1` tag produces a green run with `Ballast_win-x64.zip` (smoke passed) as a draft release; the final `v0.2.0` tag produces the published release with the changelog section as body; a tag without a changelog section fails the workflow.
+- `dotnet build` zero warnings, `dotnet test` green, `npm run build` clean.
+- Checklist: C3/F2/H7/K4 ticked; O4 skipped; walkthrough log updated.
 ## Tests required
-Existing suites; smoke test in the workflow; manual owner gate.
+No new unit tests expected. If the changelog-section extraction is a script (PowerShell or JS), add a tiny node/pwsh check for it (section found / missing → non-zero exit). The workflow's smoke test is the real gate.
 ## How to run / test it (exact commands, what the owner should see)
 ```powershell
 cd web; npm run build; cd ..
-dotnet publish Ballast.Desktop -c Release -r win-x64    # the artifact the workflow ships
-# tag: git tag v0.2.0; git push origin v0.2.0 → gh run watch
+dotnet publish Ballast.Desktop -c Release -r win-x64
+# → Ballast.Desktop\bin\Release\net10.0\win-x64\publish\Ballast.Desktop.exe
+# smoke: & "Ballast.Desktop\bin\Release\net10.0\win-x64\publish\Ballast.Desktop.exe" --smoke-scan $env:TEMP   # exits 0
+# owner: view README.md rendered (VS Code preview / GitHub) — logo + wording; read the CHANGELOG.md v0.2.0 section
+# tag (only after both owner checkpoints): git tag v0.2.0; git push origin v0.2.0; gh run watch
 ```
 ## Risks / notes
-- If the release workflow was made inert in slice 25, this slice re-enables and rebuilds it — don't resurrect the Ballast.App job.
-- Check the release asset size (self-contained ASP.NET host is bigger than the old Avalonia exe; that's accepted — decision 8 fallback stands).
-- Published output carries inert sidecar files (`.pdb`, `deps.json`, `web.config` — slice 27 note); default: zip the exe plus anything the smoke test proves required, not the dead weight.
-## Done notes (left empty; the coding agent fills this in using the format in AGENTS.md)
+- Do not tag before both owner checkpoints. If the release run still fails after 2 fix attempts, report it in Done notes and remove the tag so nothing broken is shipped.
+- Logo: orange, not the app's purple (decision 84). Flat shapes; legible at 16px.
+- The workflow only builds and packages — no product behavior change; Brief §6 untouched.
+- rc tags must never appear as published releases.
+- Linux/macOS jobs are compile-only; never claim they were tested (README/changelog note).
+## Done notes
 - Changed:
 - Deviations from slice:
 - Run it:
