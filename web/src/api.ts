@@ -21,6 +21,72 @@ function confirmHeaders(): Record<string, string> {
   };
 }
 
+/** Shown when a fresh token is fetched and the confirmed call is still refused. */
+export const CONFIRM_STALE_MESSAGE = 'The app was restarted. Reload the page and try again.';
+
+/** True for the bounded, retry-after-refresh failure (confirm token stale after a restart). */
+export function isConfirmStale(e: unknown): boolean {
+  return (e as { code?: string } | null)?.code === 'confirm-stale';
+}
+
+function isConfirmRequired(e: unknown): boolean {
+  const err = e as { status?: number; message?: string } | null;
+  return (
+    err?.status === 400 &&
+    typeof err.message === 'string' &&
+    err.message.startsWith('confirmation required')
+  );
+}
+
+/** Re-reads the served HTML (never cached) for the current session token (decision 79). */
+async function refreshConfirmToken(): Promise<boolean> {
+  try {
+    const response = await fetch('/', { cache: 'no-store' });
+    if (!response.ok) return false;
+    const html = await response.text();
+    const match = /window\.__ballastConfirm="([^"]+)"/.exec(html);
+    if (!match) return false;
+    window.__ballastConfirm = match[1];
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function staleConfirmError(): Error {
+  const error = new Error(CONFIRM_STALE_MESSAGE) as Error & { status?: number; code?: string };
+  error.status = 400;
+  error.code = 'confirm-stale';
+  return error;
+}
+
+/**
+ * Destructive call (Brief §6 transport): on a 400 "confirmation required" the page
+ * re-fetches `/` with no-store, reads the new token and retries the exact same
+ * confirmed payload once. Still refused → a reload message, never a loop.
+ */
+async function confirmGuardedPost<T>(url: string, body: object): Promise<T> {
+  const payload = JSON.stringify(body);
+  const send = () =>
+    request<T>(url, {
+      method: 'POST',
+      headers: confirmHeaders(),
+      body: payload,
+    });
+  try {
+    return await send();
+  } catch (e) {
+    if (!isConfirmRequired(e)) throw e;
+    if (!(await refreshConfirmToken())) throw staleConfirmError();
+    try {
+      return await send();
+    } catch (e2) {
+      if (isConfirmRequired(e2)) throw staleConfirmError();
+      throw e2;
+    }
+  }
+}
+
 export interface QuickTargetDto {
   label: string;
   path: string;
@@ -136,6 +202,7 @@ export interface SessionDto {
   bytes: number;
   elapsedSeconds: number;
   hasTree: boolean;
+  errors: number;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -231,23 +298,14 @@ export const api = {
   /** Read-only review step: totals, per-risk breakdown, permanent gate, missing report. */
   queueDryRun: () => request<QueueDryRunDto>('/api/queue/dry-run', { method: 'POST' }),
   queueDelete: (paths: string[], permanent: boolean) =>
-    request<QueueDeleteResultDto>('/api/queue/delete', {
-      method: 'POST',
-      headers: confirmHeaders(),
-      body: JSON.stringify({ paths, confirmed: true, permanent }),
-    }),
+    confirmGuardedPost<QueueDeleteResultDto>('/api/queue/delete', { paths, confirmed: true, permanent }),
   queueDeleteAll: (permanent: boolean) =>
-    request<QueueDeleteResultDto>('/api/queue/delete-all', {
-      method: 'POST',
-      headers: confirmHeaders(),
-      body: JSON.stringify({ paths: null, confirmed: true, permanent }),
+    confirmGuardedPost<QueueDeleteResultDto>('/api/queue/delete-all', {
+      paths: null,
+      confirmed: true,
+      permanent,
     }),
-  queueUndo: () =>
-    request<QueueDeleteResultDto>('/api/queue/undo', {
-      method: 'POST',
-      headers: confirmHeaders(),
-      body: JSON.stringify({ confirmed: true }),
-    }),
+  queueUndo: () => confirmGuardedPost<QueueDeleteResultDto>('/api/queue/undo', { confirmed: true }),
   queueLog: (tail = 200) => request<QueueLogEntryDto[]>(`/api/queue/log?tail=${tail}`),
   // --- Slice 32: show in OS file manager (non-destructive, no confirm header) ---
   reveal: (path: string) =>

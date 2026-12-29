@@ -25,6 +25,7 @@ public sealed class ScanSession
     public long Files { get; internal set; }
     public long Folders { get; internal set; }
     public long Bytes { get; internal set; }
+    public long Errors { get; internal set; }
 
     /// <summary>Tree of the finished scan; null while running or once evicted by retention.</summary>
     public ScanResult? Result { get; internal set; }
@@ -106,7 +107,8 @@ public sealed class ScanSessionStore
         long folders,
         long bytes,
         ScanResult? result,
-        string? errorMessage = null)
+        string? errorMessage = null,
+        long errors = 0)
     {
         lock (_gate)
         {
@@ -115,6 +117,7 @@ public sealed class ScanSessionStore
             session.Files = files;
             session.Folders = folders;
             session.Bytes = bytes;
+            session.Errors = errors;
             session.Result = result;
             session.ErrorMessage = errorMessage;
             ApplyRetention();

@@ -173,7 +173,7 @@ export default function App() {
               files: match.files,
               directories: match.folders,
               reparsePoints: 0,
-              errors: 0,
+              errors: match.errors,
               totalBytes: match.bytes,
               elapsedSeconds: match.elapsedSeconds,
               errorMessage: null,

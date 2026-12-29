@@ -91,7 +91,8 @@ public static class Dtos
         long Folders,
         long Bytes,
         double ElapsedSeconds,
-        bool HasTree);
+        bool HasTree,
+        long Errors);
 
     /// <summary>One row of an arbitrary-path explorer listing (decision 58). Access-denied
     /// directories appear as stub rows: visible, but with no details (size/modified zeroed).</summary>

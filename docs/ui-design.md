@@ -63,16 +63,18 @@
 - Lists are windowed (only rows in the viewport + overscan are in the DOM) in Explorer, Tree, Stats, Filters, Suggestions and Queue — this is what keeps theme toggling instant with long lists.
 
 ## Queue page (sidebar entry)
-- Cross-scan: entries collected from multiple scans; columns: path, size (at add time), risk badge, source scan, status. Missing paths are flagged (existence re-checked at delete time; missing ≠ fatal — reported in the results).
+- Cross-scan: entries collected from multiple scans; columns: path (shrinks with ellipsis), risk badge, size (at add time), source scan, added (relative time, never wraps into the actions), actions (Delete, remove ✕, row ⋯). Missing paths are flagged (existence re-checked at delete time; missing ≠ fatal — reported in the results).
 - **Both delete paths exist (owner choice)**: per-item [Delete] + [Remove]; and [Delete all] behind a confirmation dialog.
 - Delete flow (safety chain unchanged from the Avalonia app): dry-run review → quota-aware permanent gate (`TrashQuotaEvaluator`) → delete (trash, or gated permanent) → per-item results → action log → best-effort undo.
 - Confirmation dialog: item count (prominent — one suggestions folder group can mean thousands of entries) + totals + per-risk breakdown + missing-item report; requires explicit confirm. Per-item delete results collapse to counts with failures listed. Destructive API requests additionally require the session confirm header (loopback-only, no CORS — Brief §6 transport guard, slice 24).
 - Undo button restores the last batch (in-memory only; the UI states it is unavailable after an app restart); "open log" shows the `actions.jsonl` tail.
 
 ## States
-- Empty folder: "This folder is empty."
+- Empty folder: "This folder is empty." (explorer). An empty scan (`0 files · 0 folders`, no errors) renders `This folder is empty — nothing to analyze.` with a [New scan] action instead of the results tabs.
 - Empty queue: "Nothing queued yet. Add items from Suggestions, stats lists, or the tree."
 - No suggestions: "No cleanup suggestions for this scan — nothing matched the rules."
+- Skipped items: the `⚠ N skipped` badge uses the same yellow "skipped" style in the results header and Stats totals on every scan (including reopened history rows).
+- Stale confirm token (host restarted while the page was open): the destructive call silently re-reads the token once and retries; if still refused the dialog shows `The app was restarted. Reload the page and try again.` with a Reload action — never the raw `confirmation required` text.
 - Access errors: locked rows + expandable details; never a dead end.
 - Cancelled scan: partial results open with a "scan was cancelled" note.
 - History entry without retained results: rescan prompt.

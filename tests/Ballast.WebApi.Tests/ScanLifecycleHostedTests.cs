@@ -228,4 +228,16 @@ public sealed class ScanLifecycleHostedTests
         Assert.False(sessions!.Single(s => s.ScanId == ids[0]).HasTree);
         Assert.True(sessions!.Single(s => s.ScanId == lastId).HasTree);
     }
+
+    [Fact]
+    public async Task Sessions_ExposeScanErrors_ForReopenedHistoryHeader()
+    {
+        using var host = new HostedBallast();
+        host.Fs.AddDirectory(@"C:\data");
+        host.Fs.AddAccessDeniedDirectory(@"C:\data\locked");
+        var scanId = await host.StartAndWait(@"C:\data");
+        var sessions = await host.Client.GetFromJsonAsync<Dtos.SessionDto[]>("/api/sessions");
+        Assert.Equal(1, sessions!.Single(s => s.ScanId == scanId).Errors);
+        Assert.Equal(1, host.ScanHost.GetSummary(scanId)!.Errors);
+    }
 }

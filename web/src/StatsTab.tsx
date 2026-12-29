@@ -74,7 +74,11 @@ export default function StatsTab(props: { scanId: string; onQueued: () => void }
         <span role="listitem">{formatCount(stats.files)} files</span>
         <span role="listitem">{formatCount(stats.folders)} folders</span>
         {stats.reparsePoints > 0 && <span role="listitem">{formatCount(stats.reparsePoints)} links</span>}
-        {stats.errors > 0 && <span role="listitem">⚠ {formatCount(stats.errors)} skipped</span>}
+        {stats.errors > 0 && (
+          <span role="listitem" className="badge skipped">
+            ⚠ {formatCount(stats.errors)} skipped
+          </span>
+        )}
       </div>
 
       <h2>By file type</h2>

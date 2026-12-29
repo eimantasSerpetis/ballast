@@ -29,6 +29,7 @@ export default function ResultsView(props: {
 }) {
   const { summary, scanId, onNewScan, onQueueChanged } = props;
   const [tab, setTab] = useState<Tab>('tree');
+  const isEmpty = summary.files === 0 && summary.directories === 0 && summary.errors === 0;
 
   return (
     <div className="results">
@@ -45,37 +46,51 @@ export default function ResultsView(props: {
             {formatCount(summary.directories)} folders · {formatSeconds(summary.elapsedSeconds)}
             {summary.errors > 0 && (
               <span className="badge skipped" title="Items that could not be read were skipped">
-                {' '}
                 ⚠ {formatCount(summary.errors)} skipped
               </span>
             )}
           </p>
         </div>
-        <button className="primary" onClick={() => onNewScan(summary.rootPath)}>
-          New scan
-        </button>
-      </div>
-
-      <div className="tabstrip" role="tablist" aria-label="Result views">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            className={`tab ${tab === t.id ? 'active' : ''}`}
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
+        {!isEmpty && (
+          <button className="primary" onClick={() => onNewScan(summary.rootPath)}>
+            New scan
           </button>
-        ))}
+        )}
       </div>
 
-      <div className="tab-body" role="tabpanel">
-        {tab === 'tree' && <TreeView scanId={scanId} root={summary.rootPath} onQueued={onQueueChanged} />}
-        {tab === 'stats' && <StatsTab scanId={scanId} onQueued={onQueueChanged} />}
-        {tab === 'filters' && <FiltersTab scanId={scanId} onQueued={onQueueChanged} />}
-        {tab === 'suggestions' && <SuggestionsTab scanId={scanId} rootPath={summary.rootPath} onQueued={onQueueChanged} />}
-      </div>
+      {isEmpty ? (
+        <div className="results-empty">
+          <p>This folder is empty — nothing to analyze.</p>
+          <button className="primary" onClick={() => onNewScan(summary.rootPath)}>
+            New scan
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="tabstrip" role="tablist" aria-label="Result views">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                className={`tab ${tab === t.id ? 'active' : ''}`}
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="tab-body" role="tabpanel">
+            {tab === 'tree' && <TreeView scanId={scanId} root={summary.rootPath} onQueued={onQueueChanged} />}
+            {tab === 'stats' && <StatsTab scanId={scanId} onQueued={onQueueChanged} />}
+            {tab === 'filters' && <FiltersTab scanId={scanId} onQueued={onQueueChanged} />}
+            {tab === 'suggestions' && (
+              <SuggestionsTab scanId={scanId} rootPath={summary.rootPath} onQueued={onQueueChanged} />
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -174,7 +174,8 @@ public sealed class ScanHost(
             folders: stats?.Directories ?? 0,
             bytes: result?.Root.TotalSize ?? 0,
             result: status == ScanStatus.Failed ? null : result,
-            errorMessage: errorMessage);
+            errorMessage: errorMessage,
+            errors: stats?.Errors ?? 0);
 
         onFinished?.Invoke(session);
     }

@@ -4,6 +4,7 @@ import {
   formatBytes,
   formatCount,
   formatRelative,
+  isConfirmStale,
   samePath,
   type QueueDeleteResultDto,
   type QueueDryRunDto,
@@ -50,6 +51,7 @@ export default function QueueView(props: { onChanged: () => void }) {
   const [resultsKind, setResultsKind] = useState<'delete' | 'undo'>('delete');
   const [log, setLog] = useState<QueueLogEntryDto[] | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [reloadRequired, setReloadRequired] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const QUEUE_ROW_H = 38;
   const queueEntries = queue?.entries ?? [];
@@ -68,6 +70,16 @@ export default function QueueView(props: { onChanged: () => void }) {
   }, []);
 
   useEffect(load, [load]);
+
+  const reportError = (e: unknown) => {
+    setActionError(String(e instanceof Error ? e.message : e));
+    setReloadRequired(isConfirmStale(e));
+  };
+
+  const clearError = () => {
+    setActionError(null);
+    setReloadRequired(false);
+  };
 
   const remove = (path: string) => {
     if (busy) return;
@@ -101,25 +113,25 @@ export default function QueueView(props: { onChanged: () => void }) {
     if (busy) return;
     setBusy(true);
     setPermanentChecked(false);
-    setActionError(null);
+    clearError();
     api
       .queueDryRun()
       .then((review) => {
         setDryRun(review);
         setDialog(target);
       })
-      .catch((e: unknown) => setActionError(String(e instanceof Error ? e.message : e)))
+      .catch(reportError)
       .finally(() => setBusy(false));
   };
 
   const runReview = () => {
     if (busy) return;
     setBusy(true);
-    setActionError(null);
+    clearError();
     api
       .queueDryRun()
       .then((review) => setDryRun(review))
-      .catch((e: unknown) => setActionError(String(e instanceof Error ? e.message : e)))
+      .catch(reportError)
       .finally(() => setBusy(false));
   };
 
@@ -148,7 +160,7 @@ export default function QueueView(props: { onChanged: () => void }) {
   const confirmDelete = (permanent: boolean) => {
     if (busy || dialog === null) return;
     setBusy(true);
-    setActionError(null);
+    clearError();
     const call =
       dialog.kind === 'all'
         ? api.queueDeleteAll(permanent)
@@ -162,14 +174,14 @@ export default function QueueView(props: { onChanged: () => void }) {
         load();
         onChanged();
       })
-      .catch((e: unknown) => setActionError(String(e instanceof Error ? e.message : e)))
+      .catch(reportError)
       .finally(() => setBusy(false));
   };
 
   const undo = () => {
     if (busy) return;
     setBusy(true);
-    setActionError(null);
+    clearError();
     api
       .queueUndo()
       .then((result) => {
@@ -178,18 +190,18 @@ export default function QueueView(props: { onChanged: () => void }) {
         setQueue(null);
         load();
       })
-      .catch((e: unknown) => setActionError(String(e instanceof Error ? e.message : e)))
+      .catch(reportError)
       .finally(() => setBusy(false));
   };
 
   const openLog = () => {
     if (busy) return;
     setBusy(true);
-    setActionError(null);
+    clearError();
     api
       .queueLog()
       .then(setLog)
-      .catch((e: unknown) => setActionError(String(e instanceof Error ? e.message : e)))
+      .catch(reportError)
       .finally(() => setBusy(false));
   };
 
@@ -242,6 +254,11 @@ export default function QueueView(props: { onChanged: () => void }) {
       {actionError && (
         <p className="queue-error" role="alert">
           {actionError}
+          {reloadRequired && (
+            <button type="button" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+          )}
         </p>
       )}
 
@@ -372,7 +389,12 @@ export default function QueueView(props: { onChanged: () => void }) {
           busy={busy}
           permanentChecked={permanentChecked}
           onPermanentChecked={setPermanentChecked}
-          onCancel={() => setDialog(null)}
+          error={actionError}
+          reloadRequired={reloadRequired}
+          onCancel={() => {
+            setDialog(null);
+            clearError();
+          }}
           onDeleteTrash={() => confirmDelete(false)}
           onDeletePermanent={() => confirmDelete(true)}
         />
@@ -500,11 +522,23 @@ function ConfirmDialog(props: {
   busy: boolean;
   permanentChecked: boolean;
   onPermanentChecked: (checked: boolean) => void;
+  error: string | null;
+  reloadRequired: boolean;
   onCancel: () => void;
   onDeleteTrash: () => void;
   onDeletePermanent: () => void;
 }) {
-  const { rows, busy, permanentChecked, onPermanentChecked, onCancel, onDeleteTrash, onDeletePermanent } = props;
+  const {
+    rows,
+    busy,
+    permanentChecked,
+    onPermanentChecked,
+    error,
+    reloadRequired,
+    onCancel,
+    onDeleteTrash,
+    onDeletePermanent,
+  } = props;
   const t = rows.totals;
   return (
     <div className="dialog-overlay" role="dialog" aria-modal="true" aria-label="Confirm deletion">
@@ -549,6 +583,16 @@ function ConfirmDialog(props: {
               {rows.permanentItems.length === 1 ? ' is' : 's are'} permanently deleted
             </label>
           </div>
+        )}
+        {error !== null && (
+          <p className="queue-error" role="alert">
+            {error}
+            {reloadRequired && (
+              <button type="button" onClick={() => window.location.reload()}>
+                Reload
+              </button>
+            )}
+          </p>
         )}
         <div className="dialog-actions">
           <button onClick={onCancel} disabled={busy}>

@@ -127,6 +127,11 @@ public partial class Program
                 using var reader = new StreamReader(buffer, leaveOpen: true);
                 var injected = ConfirmGuard.Inject(await reader.ReadToEndAsync(), confirmGuard.Token);
                 context.Response.Headers.ContentLength = null;
+                // Slice 33 (decision 79): a stale cached page would carry a token from a
+                // previous host start; never let a client cache the token-bearing HTML.
+                context.Response.Headers.CacheControl = "no-store";
+                context.Response.Headers.Remove("ETag");
+                context.Response.Headers.Remove("Last-Modified");
                 var bytes = System.Text.Encoding.UTF8.GetBytes(injected);
                 await original.WriteAsync(bytes);
             }
@@ -188,7 +193,8 @@ public partial class Program
                 s.Folders,
                 s.Bytes,
                 s.Duration.TotalSeconds,
-                HasTree: s.Result is not null))
+                HasTree: s.Result is not null,
+                Errors: s.Errors))
             .ToList()));
 
     app.MapPost("/api/scan", (Dtos.StartScanRequest request, ScanHost host) =>
