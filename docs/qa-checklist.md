@@ -87,7 +87,7 @@ Commands assume the repository root as the current directory and PowerShell. Rep
 - [ ] **F2. Drive-root scan shows real percent.** Steps: navigate to `C:\` and click `Scan this folder`; watch briefly, then click `Cancel`. Expected: a real percent appears for the drive root (capped at 99% until done); counters/current directory update live; `Cancel` stops promptly and returns to the explorer with `Scan this folder` restored; History records a cancelled row. Re-walk after slice 34.
 - [x] **F3. Browsing stays enabled during a scan; cancel mid-scan then rescan.** Steps: start a scan of `C:\Windows\System32`, navigate the Explorer to `<QA>` while it runs, click `Cancel`, wait for explorer state, then click `Scan this folder` on `<QA>`. Expected: explorer navigation works during the scan; cancel returns cleanly; rescanning the same/other target immediately succeeds.
 - [x] **F4. Skipped items on `<QA>`.** Steps: scan `<QA>`. Expected: header/bottom bar shows a skipped badge (`⚠ N skipped`, at least 1 for the locked folder); the summary lists errors; expanding the skipped badge explains items could not be read; the Tree marks the locked entry with a warning badge.
-- [ ] **F5. Scan a locked folder as target (API-driven).** Steps: ensure the app is running on `http://127.0.0.1:5155`, then run:
+- [x] **F5. Scan a locked folder as target (API-driven).** Steps: ensure the app is running on `http://127.0.0.1:5155`, then run:
   ```powershell
   $body = @{ path = "<QA>\locked" } | ConvertTo-Json
   Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:5155/api/scan" -ContentType "application/json" -Body $body
@@ -96,12 +96,12 @@ Commands assume the repository root as the current directory and PowerShell. Rep
 
 ## G. Results tabs
 
-- [ ] **G1. Results shell.** Steps: scan `<QA>` and inspect the results header and tabs. Expected: header shows target path, total size, file count, folder count, duration, skipped badge; tabs are `Tree`, `Stats`, `Filters`, `Suggestions`; `New scan` returns the explorer to the scanned root. Re-walk after slice 33.
+- [x] **G1. Results shell.** Steps: scan `<QA>` and inspect the results header and tabs. Expected: header shows target path, total size, file count, folder count, duration, skipped badge; tabs are `Tree`, `Stats`, `Filters`, `Suggestions`; `New scan` returns the explorer to the scanned root. Re-walk after slice 33.
 - [x] **G2. Tree tab is lazy and marked.** Steps: open `Tree`; expand `Dumps` then `BatchA`. Expected: initially only the root level is listed; each expand loads one level; row sizes/counts are consistent; the `junction` row has a `link` badge; the locked row has a warning badge; breadcrumb tracks the focused folder and its crumbs navigate.
 - [x] **G3. Tree `[+]` queues as review risk.** Steps: click `[+]` on any fixture row. Expected: sidebar Queue badge increments; row shows queued feedback; the entry appears in the Queue page with a `review` risk badge.
 - [x] **G4. Stats tab.** Steps: open `Stats`. Expected: totals row matches the results header; `By file type` bars show category colors + sizes/file counts; the top-N selector (25/50/100/250/500/1000) changes the list length; `Files` / `Folders` toggle switches the largest list; each row has `[+]` and risk badge.
 - [x] **G5. Filters tab.** Steps: open `Filters`; select the `dmp` extension chip and click `Apply filter`; then set Min size and a Modified range and apply again; click `Reset`. Expected: result summary `N matches · size`; rows are capped/truncated message appears if over cap; no matches shows `Nothing matches this filter.`; Reset clears the form and results; each result row has `[+]`/risk badge.
-- [ ] **G6. Empty scan suggestions.** Steps: scan `<QA>\empty` and open `Suggestions`. Expected: `No cleanup suggestions for this scan — the built-in rules found nothing to flag.` Re-walk after slice 33.
+- [x] **G6. Empty scan suggestions.** Steps: scan `<QA>\empty` and open `Suggestions`. Expected: `No cleanup suggestions for this scan — the built-in rules found nothing to flag.` Re-walk after slice 33.
 
 ## H. Suggestions
 
@@ -112,7 +112,7 @@ Commands assume the repository root as the current directory and PowerShell. Rep
 - [x] **H5. Size filter — Folder total scope.** Steps: with the same `0.001` MB filter, switch the scope to `Folder total`. Expected: `BatchB` now qualifies because its matched files total more than the threshold; row figures show the folder totals; `Dumps` shows its filtered total; header still shows `Showing X of Y`.
 - [x] **H6. Files view.** Steps: switch the Safe column to `Files` and clear the size filter (`Any size`). Expected: the card lists the largest matched files (top 10 + `… show more`) instead of folder rows; `big.dmp` is listed; expanding/grouping folder rows is not used in Files view.
 - [ ] **H7. Checking a folder row queues matched files, never the folder.** Steps: in the Safe column with `Folders` view and `Any size`, check the `Dumps` folder row (or `BatchA`), then press `Add checked`. Expected: button shows the selected file count/size; after click the status message reports the added count; sidebar Queue badge increases by the matched file count; open the Queue page and confirm entries are individual `.dmp` file paths (no `Dumps` folder entry). Re-walk after slice 35.
-- [ ] **H8. Filter applies to group queueing.** Steps: repeat H7 with the `0.001` MB size filter active in `Matched files` scope on `BatchA` (check the folder row and `Add checked`). Expected: only filtered matched files are queued (e.g. only `big.dmp`), not the whole folder or excluded files. Re-walk after slice 33.
+- [x] **H8. Filter applies to group queueing.** Steps: repeat H7 with the `0.001` MB size filter active in `Matched files` scope on `BatchA` (check the folder row and `Add checked`). Expected: only filtered matched files are queued (e.g. only `big.dmp`), not the whole folder or excluded files. Re-walk after slice 33.
 - [x] **H9. Folder-subtree rules queue the folder itself.** Steps: in the Safe column check the `Temp folders` rule row (`Temp`) and press `Add checked`. Expected: one folder entry `...\Temp` with `folder` badge is queued (this rule targets folders); different from file-rule group selection in H7.
 - [x] **H10. Protected rows cannot be queued.** Steps: scan a drive root that contains a protected root (e.g. `C:\`), then hover a row with a lock glyph (e.g. under `C:\Windows` or `C:\Program Files`). Expected: lock glyph is shown with explanation, row checkbox is disabled/unchecked, and it cannot be added to the queue. Note: `<QA>\locked` is ACL-locked (unreadable), not a protected path — decision 33 protects protected roots and their ancestors only, so an ACL-locked descendant stays selectable; the scan skips it as unreadable.
 
@@ -134,23 +134,23 @@ Commands assume the repository root as the current directory and PowerShell. Rep
 - [x] **J4. Remove and Clear all never delete files.** Steps: note fixture files exist; click `✕` on one row, then `Clear all`. Expected: queue empties; the corresponding files still exist in `<QA>` on disk.
 - [x] **J5. Dry-run review is read-only.** Steps: queue a few fixture files and click `Dry run`. Expected: `Dry run — nothing deleted yet` section shows totals, per-risk breakdown (safe/review/risky counts and bytes), missing section when applicable, `To recycle bin (N)` list; nothing disappears from disk or the queue.
 - [x] **J6. Confirmation dialog content.** Steps: click `Delete all…`. Expected: dialog titled `Confirm deletion` shows prominent item count and total size, risk breakdown, missing report (if any), trash list, permanent gate section (if any) with the explicit checkbox; `Cancel` closes without deleting; confirm button stays disabled for an unconfirmed permanent gate.
-- [ ] **J7. Per-item delete.** Steps: click `Delete` on one queued fixture file; review the dialog (shows only that item) and confirm `Move 1 to recycle bin`. Expected: results show `1 recycled`; freed bytes shown; the file is gone from `<QA>` (in Recycle Bin); the queue row disappeared; `Undo last batch` button appears. Re-walk after slice 33.
-- [ ] **J8. Delete all to trash and undo.** Steps: queue several fixture files; `Delete all…` → confirm `Move N to recycle bin`; verify the files disappear from `<QA>`; click `Undo last batch`. Expected: results report restored counts/per-item failures; files reappear at their original paths in `<QA>`; restored items are **not** re-added to the queue; the undo button disappears after the one-shot undo.
-- [ ] **J9. Undo is honestly unavailable after restart.** Steps: queue and trash-delete a fixture file, close the app **before** undo, then reopen and open the Queue page. Expected: queue page hint states `Undo last batch` is available only until the app restarts; there is no stale undo button; the action log still records the deletion; the trashed file stays in the Recycle Bin (restore manually if desired).
-- [ ] **J10. Missing at delete time.** Steps: queue a fixture file, delete it externally from `<QA>`, reload Queue (missing badge), open `Delete all…` and confirm the trash move. Expected: dry-run/confirm report it in the Missing section; delete results report `missing` for it while other items proceed; missing entry stays queued until removed with `✕`.
-- [ ] **J11. Quota permanent gate (technical fixture).** Steps: ensure the app is running on `http://127.0.0.1:5155`, create `<QA>\gate.bin` if needed, then run:
+- [x] **J7. Per-item delete.** Steps: click `Delete` on one queued fixture file; review the dialog (shows only that item) and confirm `Move 1 to recycle bin`. Expected: results show `1 recycled`; freed bytes shown; the file is gone from `<QA>` (in Recycle Bin); the queue row disappeared; `Undo last batch` button appears. Re-walk after slice 33.
+- [x] **J8. Delete all to trash and undo.** Steps: queue several fixture files; `Delete all…` → confirm `Move N to recycle bin`; verify the files disappear from `<QA>`; click `Undo last batch`. Expected: results report restored counts/per-item failures; files reappear at their original paths in `<QA>`; restored items are **not** re-added to the queue; the undo button disappears after the one-shot undo.
+- [x] **J9. Undo is honestly unavailable after restart.** Steps: queue and trash-delete a fixture file, close the app **before** undo, then reopen and open the Queue page. Expected: queue page hint states `Undo last batch` is available only until the app restarts; there is no stale undo button; the action log still records the deletion; the trashed file stays in the Recycle Bin (restore manually if desired).
+- [x] **J10. Missing at delete time.** Steps: queue a fixture file, delete it externally from `<QA>`, reload Queue (missing badge), open `Delete all…` and confirm the trash move. Expected: dry-run/confirm report it in the Missing section; delete results report `missing` for it while other items proceed; missing entry stays queued until removed with `✕`.
+- [x] **J11. Quota permanent gate (technical fixture).** Steps: ensure the app is running on `http://127.0.0.1:5155`, create `<QA>\gate.bin` if needed, then run:
   ```powershell
   $item = @(@{ path = "<QA>\gate.bin"; isDirectory = $false; bytes = 999999999999999; risk = "review"; sourceScanId = "qa" })
   Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:5155/api/queue/add" -ContentType "application/json" -Body (ConvertTo-Json -InputObject $item -Depth 4)
   ```
   Reload the Queue page and click `Dry run`. Expected: `gate.bin` appears under `Permanent gate` with a reason about recycle-bin capacity; `Delete all…` shows the permanent-gate warning and checkbox; the permanent-delete button is disabled until the checkbox is checked. Choose the **trash** button with another normal fixture item queued: the normal item goes to the Recycle Bin while `gate.bin` is reported failed ("permanent confirmation required") and stays queued. Then reopen `Delete all…`, tick the checkbox, click `Delete N permanently`. Expected: `gate.bin` is permanently deleted (gone from `<QA>`), result is `permanent`, `Undo last batch` is not offered.
-- [ ] **J12. Protected path is refused.** Steps: with the app running, run:
+- [x] **J12. Protected path is refused.** Steps: with the app running, run:
   ```powershell
   $item = @(@{ path = "C:\Windows"; isDirectory = $false; bytes = 1; risk = "safe"; sourceScanId = "qa" })
   Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:5155/api/queue/add" -ContentType "application/json" -Body (ConvertTo-Json -InputObject $item -Depth 4)
   ```
   Expected: response outcome is `protected` with reason `protected system path — never queued`; queue count unchanged.
-- [ ] **J13. Action log shows every attempt.** Steps: after some trash/restore/permanent deletes click `Open log`. Expected: modal lists newest-last entries with timestamp, method (`trash`/`restore`/`permanent`), path, `ok`/failure reason; `Close` works; the file `%LOCALAPPDATA%\Ballast\actions.jsonl` exists and appends (never commit it). Undo attempts and failures are logged too.
+- [x] **J13. Action log shows every attempt.** Steps: after some trash/restore/permanent deletes click `Open log`. Expected: modal lists newest-last entries with timestamp, method (`trash`/`restore`/`permanent`), path, `ok`/failure reason; `Close` works; the file `%LOCALAPPDATA%\Ballast\actions.jsonl` exists and appends (never commit it). Undo attempts and failures are logged too.
 
 ## K. History and retention
 
@@ -161,12 +161,12 @@ Commands assume the repository root as the current directory and PowerShell. Rep
 
 ## L. Error and empty states
 
-- [ ] **L0. Automated coverage (no manual step).** L2–L5 are covered by hosted tests (`ExplorerServiceTests`, `EndToEndFlowTests`, `ScanLifecycleHostedTests`, `ShellApiTests`); L1 backend/404 coverage exists — only its inline UI message is visual. Keep the manual steps minimal.
-- [ ] **L1. Missing explorer path.** Steps: see E7; additionally in the UI try navigating to a folder that was removed externally (e.g. open a folder then delete/rename it externally, then click it in breadcrumb/refresh navigation). Expected: inline `Could not load this folder: ...` message, no crash or blank screen.
-- [ ] **L2. Empty suggestions.** Steps: see G6. Expected exact empty-state message, no console errors.
-- [ ] **L3. Empty queue / no matches.** Steps: see J1 and G5. Expected exact empty-state messages, buttons disabled appropriately.
-- [ ] **L4. Reveal failure.** Steps: see I6. Expected visible toast `Could not open Explorer`.
-- [ ] **L5. Host restart during results view.** Steps: in `--web` mode complete a scan, then stop and restart the host; in the still-open browser tab switch tabs/refetch results (or open a tab that references old scanId). Expected: the UI reports that results are no longer in memory and points to sidebar History/rescan; no unhandled error page or 500.
+- [x] **L0. Automated coverage (no manual step).** L2–L5 are covered by hosted tests (`ExplorerServiceTests`, `EndToEndFlowTests`, `ScanLifecycleHostedTests`, `ShellApiTests`); L1 backend/404 coverage exists — only its inline UI message is visual. Keep the manual steps minimal.
+- [x] **L1. Missing explorer path.** Steps: see E7; additionally in the UI try navigating to a folder that was removed externally (e.g. open a folder then delete/rename it externally, then click it in breadcrumb/refresh navigation). Expected: inline `Could not load this folder: ...` message, no crash or blank screen.
+- [x] **L2. Empty suggestions.** Steps: see G6. Expected exact empty-state message, no console errors.
+- [x] **L3. Empty queue / no matches.** Steps: see J1 and G5. Expected exact empty-state messages, buttons disabled appropriately.
+- [x] **L4. Reveal failure.** Steps: see I6. Expected visible toast `Could not open Explorer`.
+- [x] **L5. Host restart during results view.** Steps: in `--web` mode complete a scan, then stop and restart the host; in the still-open browser tab switch tabs/refetch results (or open a tab that references old scanId). Expected: the UI reports that results are no longer in memory and points to sidebar History/rescan; no unhandled error page or 500.
 
 
 ## M. Responsive widths
@@ -188,11 +188,11 @@ Commands assume the repository root as the current directory and PowerShell. Rep
 
 ## O. Safety and transport invariants (technical spot checks)
 
-- [ ] **O1. Scan is read-only.** Steps: set `$qa = "<QA>"`, record a file's size and `LastWriteTime` (e.g. `Get-Item "$qa\Docs\readme.txt"`), scan `<QA>`, compare again. Expected: file contents/timestamps unchanged; scan does not create or remove anything in `<QA>`.
-- [ ] **O2. Destructive API needs header + confirmed payload.** Steps: with the app running, in a browser console at `http://127.0.0.1:5155` run `fetch('/api/queue/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths: [], confirmed: true, permanent: false }) }).then(r => r.status)`. Expected: returns `400` (no `X-Ballast-Confirm` header); a request missing `confirmed: true` with the header also gets `400`.
-- [ ] **O3. No CORS.** Steps: in devtools Network inspect API responses/preflight requests. Expected: no `Access-Control-Allow-Origin` / `Access-Control-Allow-Headers` headers; a cross-origin page cannot read or call the API.
+- [x] **O1. Scan is read-only.** Steps: set `$qa = "<QA>"`, record a file's size and `LastWriteTime` (e.g. `Get-Item "$qa\Docs\readme.txt"`), scan `<QA>`, compare again. Expected: file contents/timestamps unchanged; scan does not create or remove anything in `<QA>`.
+- [x] **O2. Destructive API needs header + confirmed payload.** Steps: with the app running, in a browser console at `http://127.0.0.1:5155` run `fetch('/api/queue/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths: [], confirmed: true, permanent: false }) }).then(r => r.status)`. Expected: returns `400` (no `X-Ballast-Confirm` header); a request missing `confirmed: true` with the header also gets `400`.
+- [x] **O3. No CORS.** Steps: in devtools Network inspect API responses/preflight requests. Expected: no `Access-Control-Allow-Origin` / `Access-Control-Allow-Headers` headers; a cross-origin page cannot read or call the API.
 - [ ] **O4. Queue survives corrupt file gracefully (optional).** Steps: close the app, back up `%LOCALAPPDATA%\Ballast\queue.json`, replace it with invalid text (never commit it), reopen. Expected: app starts without crashing, queue is empty; adding an item works and rewrites a valid queue file.
-- [ ] **O5. Fixture cleanup.** Steps: after the walkthrough, remove the deny ACE and delete only the fixture folder:
+- [x] **O5. Fixture cleanup.** Steps: after the walkthrough, remove the deny ACE and delete only the fixture folder:
   ```powershell
   icacls "<QA>\locked" /remove:d "$env:USERNAME"
   Remove-Item "<QA>" -Recurse -Force
@@ -217,6 +217,7 @@ Inline owner notes from the first walkthrough (2026-12-29, published exe + local
 | J7 | deletion doesnt work currently either from delete all or single item delete. When pressed move to recycle bin a message appears above the dry run review: "confirmation required: X-Ballast-Confirm header and confirmed=true payload" and nothing happens. therefore none of the tests below will not be conducted | slice 33 |
 | K4 | it works, but cancelling mainly works for a slow drive like a HDD i have. for C drivbe which is nvme and 2tb it still finishes the scan even when cancelling early also the progress updates a super slow on it. on HDD all works good | slice 34 |
 | L | cant this be checked by tests? | partly — L0 records what is automated; L1 visual message stays manual |
+|   | Undo button and info about it should be more up top cause for a long list you have to scroll far down to find it                               |                                                                       |
 
 Re-walk groups: slice 33 → J7–J13, L, O, F5, G1, G6, H8; slice 34 → C3, F2, F3, K4; slice 35 → H7 layout note. I1 and H10 need no re-walk (accepted behaviour / clarified wording).
 
