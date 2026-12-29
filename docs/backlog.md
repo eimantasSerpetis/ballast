@@ -26,5 +26,5 @@ First owner walkthrough findings moved out of the backlog into slices: **33** (J
 
 - Explorer window foreground in `--web` mode (checklist I1) — accepted OS behaviour, decision 81; revisit only if a supported API appears
 - ACL-locked descendants of non-protected folders stay selectable/queueable — by design (decision 33 protects roots/ancestors); checklist wording clarified, no code change
-- Queue delete results + `Undo last batch` (and the restart hint) sit below the windowed queue table, so long queues push them offscreen (second-walk note, 2026-12-29). Candidate for slot 35 (queue UI): render results/Undo near the top under the queue header or as a sticky bar; acceptance: after a delete in a long queue, result counts and Undo are visible without scrolling.
+- (moved into slice 35, decision 83) Queue delete results + `Undo last batch` placement below the long queue table.
 
