@@ -95,7 +95,7 @@ input, select {
   background: color-mix(in srgb, var(--border) 60%, transparent);
   overflow: hidden;
 }
-.bar-fill { display: block; height: 100%; border-radius: var(--radius-pill); transition: width var(--dur) var(--ease); }
+.bar-fill { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--accent); transition: width var(--dur) var(--ease); }
 .bar.ok .bar-fill { background: var(--threshold-ok); }
 .bar.warn .bar-fill { background: var(--threshold-warn); }
 .bar.full .bar-fill { background: var(--threshold-full); }
@@ -450,20 +450,18 @@ input, select {
   background: var(--card);
   box-shadow: var(--shadow-sm);
 }
-.tree-tab .row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  white-space: nowrap;
-  cursor: default;
-  border-bottom: 1px solid var(--border-soft);
-  padding-right: var(--sp-2);
-  transition: background-color var(--dur-fast) var(--ease);
+.tree-table { display: flex; flex-direction: column; flex: 1; min-height: 0; max-width: none; }
+.tree-table .tree-list {
+  flex: 1; min-height: 0; overflow-y: auto;
+  border: none; border-radius: 0; box-shadow: none;
 }
-.tree-tab .row.dir { cursor: pointer; }
-.tree-tab .row:hover { background: var(--card-hover); }
-.tree-tab .row-name { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
-.tree-tab .row-size { font-variant-numeric: tabular-nums; color: var(--fg-muted); font-size: var(--text-sm); }
+.tree-table .result-head { position: static; }
+.tree-tab .tree-row { cursor: default; }
+.tree-tab .tree-row.dir { cursor: pointer; }
+.tree-tab .tree-row:hover { background: var(--card-hover); }
+.tree-tab .tree-name { gap: 6px; }
+.tree-tab .tree-caret { width: 12px; flex: none; color: var(--fg-muted); }
+.tree-tab .tree-name > .path-cell { flex: 1; min-width: 0; }
 .tree-tab .badge.warn { background: transparent; color: var(--threshold-warn); }
 
 /* ---------- Bottom bar ---------- */
@@ -578,7 +576,7 @@ input, select {
 }
 .result-head, .result-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 62px 90px 110px 58px;
+  grid-template-columns: var(--cols, minmax(0, 1fr) 62px 90px 110px 58px);
   gap: var(--sp-2);
   padding: 5px var(--sp-2);
   align-items: center;
@@ -604,6 +602,32 @@ input, select {
 .col-scan { color: var(--fg-muted); font-size: var(--text-xs); }
 .col-detail { color: var(--fg-muted); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .col-action { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+
+/* Slice 35: middle-ellipsis path cells (directory shortens, name never truncated). */
+.path-cell { display: flex; align-items: baseline; min-width: 0; overflow: hidden; }
+.path-dir {
+  flex: 0 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  direction: rtl; text-align: left;
+}
+.path-name { flex: 0 0 auto; white-space: nowrap; }
+.col-name > .path-cell { flex: 1; min-width: 0; }
+
+/* Slice 35: resizable column handles (CSS-grid tables, decision 82). */
+.result-head > span { position: relative; overflow: visible; }
+.resize-handle {
+  position: absolute; top: 0; right: -5px; width: 9px; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  cursor: col-resize; touch-action: none; z-index: 3;
+}
+.resize-handle::after {
+  content: ''; width: 1px; height: 60%;
+  background: var(--border);
+  transition: background-color var(--dur-fast) var(--ease), width var(--dur-fast) var(--ease);
+}
+.resize-handle:hover::after, .resize-handle:focus-visible::after { background: var(--accent); width: 2px; }
+.resize-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+body.col-resizing { cursor: col-resize; user-select: none; }
 
 .chip-row { display: flex; flex-wrap: wrap; gap: var(--sp-1); max-width: 860px; }
 
@@ -701,7 +725,7 @@ button.primary { border-radius: var(--radius-sm); padding: 6px 14px; font-size: 
 
 /* Queue page table: path, risk, size, source scan, added, actions. */
 .queue-table .result-head, .queue-table .result-row {
-  grid-template-columns: minmax(0, 1fr) 62px 84px 88px 96px max-content;
+  grid-template-columns: var(--cols, minmax(0, 1fr) 62px 84px 88px 96px max-content);
 }
 /* Delete/undo results table: path, size, status, detail. */
 .results-table .result-head, .results-table .result-row {
@@ -836,25 +860,38 @@ button.danger:disabled { opacity: 0.4; cursor: default; }
 .suggestion-message { font-size: var(--text-xs); color: var(--accent-text); margin: 0 0 var(--sp-1); }
 button.add-checked { width: auto; min-width: 0; height: 26px; padding: 0 var(--sp-2); font-size: var(--text-xs); font-weight: 600; flex: none; }
 .suggestion-list { border-top: 1px solid var(--border-soft); }
+.suggestion-col-head, .suggestion-row {
+  display: grid; grid-template-columns: var(--cols, minmax(0, 1fr) 68px 76px 32px);
+  gap: 6px; align-items: center;
+}
+.suggestion-col-head {
+  padding: 3px var(--sp-2);
+  font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted);
+  border-top: 1px solid var(--border-soft);
+}
+.suggestion-col-head > span { position: relative; overflow: visible; white-space: nowrap; }
 .suggestion-row {
-  display: flex; align-items: center; gap: 6px;
-  padding-right: var(--sp-2); box-sizing: border-box;
+  padding: 0 var(--sp-2); box-sizing: border-box;
   border-bottom: 1px solid var(--border-soft);
   font-size: var(--text-sm); min-width: 0;
   content-visibility: auto;
   contain-intrinsic-size: auto 36px;
 }
 .suggestion-row:hover { background: var(--card-hover); }
+.suggestion-row.suggestion-more, .suggestion-row.muted { display: flex; align-items: center; }
 .suggestion-chevron, .suggestion-chevron-spacer {
   width: 18px; min-width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
 }
 .suggestion-chevron { border: none; background: none; padding: 0; color: var(--fg-muted); cursor: pointer; }
 .suggestion-chevron:hover { color: var(--fg); }
-.suggestion-row-main { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
+.suggestion-row-main { display: flex; align-items: center; gap: 6px; min-width: 0; line-height: 1.2; }
+.suggestion-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.suggestion-row-text > .path-cell { width: 100%; }
 .suggestion-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suggestion-row-path { font-size: var(--text-xs); color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.suggestion-row-meta { font-size: var(--text-xs); color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.suggestion-row-mod { font-size: var(--text-xs); color: var(--fg-muted); white-space: nowrap; min-width: 70px; text-align: right; }
+.suggestion-row-meta { font-size: var(--text-xs); color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+.suggestion-row-mod { font-size: var(--text-xs); color: var(--fg-muted); white-space: nowrap; text-align: right; }
+.suggestion-row-actions { display: flex; justify-content: flex-end; align-items: center; }
 .suggestion-more-btn {
   border: none; background: none; padding: 0; color: var(--accent-text);
   font: inherit; font-size: var(--text-xs); cursor: pointer; text-align: left;
@@ -931,6 +968,7 @@ button.add-checked { width: auto; min-width: 0; height: 26px; padding: 0 var(--s
   }
   .queue-table .result-head .col-scan, .queue-table .result-row .col-scan,
   .queue-table .result-head .col-mod, .queue-table .result-row .col-mod { display: none; }
+  .tree-table .result-head, .tree-table .result-row { grid-template-columns: minmax(0, 1fr) 72px 116px; }
   .results-table .result-head, .results-table .result-row {
     grid-template-columns: minmax(0, 1fr) 64px 74px minmax(0, 1fr);
   }
@@ -941,6 +979,16 @@ button.add-checked { width: auto; min-width: 0; height: 26px; padding: 0 var(--s
   .cat-bar-row { grid-template-columns: 70px minmax(48px, 1fr) auto; }
   .dialog { padding: var(--sp-3); }
   .dialog-wide { padding: var(--sp-3); }
+}
+
+
+/* Slice 35: below 800px handles are hidden and default column widths apply. */
+@media (max-width: 799px) {
+  .resize-handle { display: none; }
+  .result-head, .result-row { --cols: minmax(0, 1fr) 62px 90px 110px 58px !important; }
+  .queue-table .result-head, .queue-table .result-row { --cols: minmax(0, 1fr) 62px 84px 88px 96px max-content !important; }
+  .tree-table .result-head, .tree-table .result-row { --cols: minmax(0, 1fr) 90px 130px !important; }
+  .suggestion-col-head, .suggestion-row { --cols: minmax(0, 1fr) 68px 76px 32px !important; }
 }
 
 /* Respect reduced motion (no animation framework, just CSS transitions). */

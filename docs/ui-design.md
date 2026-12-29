@@ -49,21 +49,22 @@
 
 ## Bottom bar
 - [Scan this folder] (primary) becomes [Cancel] while a scan runs.
-- Inline progress next to the button: determinate % for drive roots (bytes ÷ volume used-space, capped at 99% until the final snapshot — decision 45), indeterminate otherwise; honest counters (files, bytes, elapsed, rate, ETA, current dir — decision 18); skipped-items badge with expandable details.
+- Inline progress next to the button: determinate % for drive roots (bytes ÷ volume used-space, capped at 99% until the final snapshot — decision 45), indeterminate otherwise; honest counters (files, bytes, elapsed, rate, ETA, current dir — decision 18); skipped-items badge with expandable details. The determinate fill uses the accent color (slice 35); folder scans keep the sliding indeterminate animation (no fake percentage).
 - Browsing stays enabled during a scan; starting a second scan while one runs is refused with an "already scanning" state (409). Cancel keeps partial results (decision 18).
 
 ## Results view (replaces explorer content after a scan)
 - Header: summary line (target, total size, files, folders, duration, skipped badge) + tabs: **Tree · Stats · Filters · Suggestions**.
-- **Tree tab**: lazy one-level expand (windowed list, scanId-scoped) — columns name, size, % of parent, items, modified; extension-category color dot; breadcrumb drill.
+- **Tree tab**: lazy one-level expand (windowed list, scanId-scoped) — columns name (path cell), size, actions; extension-category color dot; breadcrumb drill.
 - **Stats tab**: totals + extension distribution bars; **top-N lists** of largest files and largest folders, N user-selectable (25/50/100/250/500/1000). Server-side queries over the retained tree (Core `LargestQuery`), never whole-tree dumps to the client.
 - **Filters tab**: extension multi-select, size range, modified range → server-side query (Core `NodeFilter` semantics, consistent with the CLI); result rows with add-to-queue.
 - **Suggestions tab** (slice 31; decisions 72–74): three risk **columns** (Safe / Review / Risky) side by side above ~1100px, stacked below; one card per rule inside its column. Rules with ≤50 matches list files flat; larger rules show **folder rows** from the scan root (`…\old — 4,180 files · 12.3 GB`), expandable level by level; each level lists the 10 largest rows by bytes desc followed by a `… N more · size — show more` row (next 50). Per column: Show switch Folders / Files and a "Size at least" filter with scope Matched files / Folder total (header shows "Showing X of Y" while active). A folder checkbox covers the matched files under it (never the folder itself); risk badges safe=green / review=amber / risky=red + inline warnings; everything unchecked by default (decision 12). Every long list renders only the rows in the viewport (decision 75).
+- **Tables** (slice 35; decision 82): every results, suggestions and queue table has resizable columns — drag a header border, double-click resets to defaults, focus a handle and use ArrowLeft/ArrowRight; widths persist per table in `localStorage` and handles/defaults apply below 800px where the tables collapse. Path cells (`PathCell`) use middle ellipsis: the directory part shortens (`…\parent`), the file/folder name is never truncated; the full path is on hover and via Copy path.
 - **Context menu** (slice 32; decision 76): right-click / Menu key / row ⋯ on any results, suggestions or queue row → Open in File Explorer (folder) / Show in File Explorer (file, selected in its parent), Copy path.
 - **Every queueable row** (tree, top lists, filters, suggestions) shows its risk level and [+] (add to queue); protected paths show a lock glyph and cannot be queued.
 - Lists are windowed (only rows in the viewport + overscan are in the DOM) in Explorer, Tree, Stats, Filters, Suggestions and Queue — this is what keeps theme toggling instant with long lists.
 
 ## Queue page (sidebar entry)
-- Cross-scan: entries collected from multiple scans; columns: path (shrinks with ellipsis), risk badge, size (at add time), source scan, added (relative time, never wraps into the actions), actions (Delete, remove ✕, row ⋯). Missing paths are flagged (existence re-checked at delete time; missing ≠ fatal — reported in the results).
+- Cross-scan: entries collected from multiple scans; columns: path (resizable, middle ellipsis — directory shortens, name never truncated), risk badge, size (at add time), source scan, added (relative time, never wraps into the actions), actions (Delete, remove ✕, row ⋯). Missing paths are flagged (existence re-checked at delete time; missing ≠ fatal — reported in the results). Deletion/undo results (counts, failures, `Undo last batch`, restart hint) render directly under the queue header above the table, so they stay visible without scrolling on a long queue (slice 35).
 - **Both delete paths exist (owner choice)**: per-item [Delete] + [Remove]; and [Delete all] behind a confirmation dialog.
 - Delete flow (safety chain unchanged from the Avalonia app): dry-run review → quota-aware permanent gate (`TrashQuotaEvaluator`) → delete (trash, or gated permanent) → per-item results → action log → best-effort undo.
 - Confirmation dialog: item count (prominent — one suggestions folder group can mean thousands of entries) + totals + per-risk breakdown + missing-item report; requires explicit confirm. Per-item delete results collapse to counts with failures listed. Destructive API requests additionally require the session confirm header (loopback-only, no CORS — Brief §6 transport guard, slice 24).
@@ -84,7 +85,7 @@
 - Modernization pass (slice 29): consistent radii/borders/subtle elevation on cards and tables, hover/focus-visible/active/disabled states on every interactive element, modest CSS transitions (theme switch, hover, view/dialog enter; disabled under `prefers-reduced-motion`). Layout flow unchanged.
 - Color carries data (decision 48 principles): usage thresholds, risk badges, extension categories — each has a light and a dark variant; text labels always accompany color.
 - Inline SVG icons, no icon packages. Data-first compact rows; human size units with exact-byte tooltips.
-- Narrow-window rules (down to 560×400, icon rail below 720px): tables drop the optional modified/source-scan columns, log rows collapse to one column, dialogs scroll inside the viewport; no clipped or overlapping text.
+- Narrow-window rules (down to 560×400, icon rail below 720px): tables drop the optional modified/source-scan columns, column-resize handles are hidden and default widths apply below 800px, log rows collapse to one column, dialogs scroll inside the viewport; no clipped or overlapping text.
 
 ## Accessibility
 - Keyboard navigation + visible focus everywhere, labeled controls, contrast-checked theme. Tree tab remains the text equivalent of the (future) treemap.

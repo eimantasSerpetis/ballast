@@ -13,6 +13,16 @@ import {
 import { AddToQueueButton, ProtectedLock, RiskBadge, toQueueItem } from './QueueBits';
 import { ContextMenu, revealItems, useContextMenu } from './ContextMenu';
 import { useWindowedRows } from './useWindowedRows';
+import { useResizableColumns } from './useResizableColumns';
+import PathCell from './PathCell';
+
+const FILTER_COLUMNS = [
+  { key: 'name', label: 'Path', defaultWidth: 400, minWidth: 110 },
+  { key: 'risk', label: 'Risk', defaultWidth: 62, minWidth: 48 },
+  { key: 'size', label: 'Size', defaultWidth: 90, minWidth: 64 },
+  { key: 'mod', label: 'Modified', defaultWidth: 110, minWidth: 84 },
+  { key: 'action', label: 'Actions', defaultWidth: 96, minWidth: 80 },
+];
 
 /**
  * Filters tab (slice 22): extension multi-select chips (from the scan's top extensions),
@@ -32,6 +42,7 @@ export default function FiltersTab(props: { scanId: string; onQueued: () => void
   const [result, setResult] = useState<FilterResultDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const { gridStyle, handleProps } = useResizableColumns('filters', FILTER_COLUMNS);
   const ROW_H = 32;
   const resultRows = result?.rows ?? [];
   const { start, end, topOffset, totalHeight, onScroll } = useWindowedRows({
@@ -172,12 +183,22 @@ export default function FiltersTab(props: { scanId: string; onQueued: () => void
             <p className="empty">Nothing matches this filter.</p>
           ) : (
             <div className="result-table">
-              <div className="result-head">
-                <span className="col-name">Name</span>
-                <span className="col-risk">Risk</span>
-                <span className="col-size">Size</span>
-                <span className="col-mod">Modified</span>
-                <span className="col-action" aria-label="Actions" />
+              <div className="result-head" style={gridStyle}>
+                <span className="col-name">
+                  Path<span {...handleProps(0, 'Path')} />
+                </span>
+                <span className="col-risk">
+                  Risk<span {...handleProps(1, 'Risk')} />
+                </span>
+                <span className="col-size">
+                  Size<span {...handleProps(2, 'Size')} />
+                </span>
+                <span className="col-mod">
+                  Modified<span {...handleProps(3, 'Modified')} />
+                </span>
+                <span className="col-action" aria-label="Actions">
+                  <span {...handleProps(4, 'Actions')} />
+                </span>
               </div>
               <div className="windowed-body" ref={listRef} onScroll={onScroll}>
                 <div style={{ height: totalHeight, position: 'relative' }}>
@@ -187,7 +208,7 @@ export default function FiltersTab(props: { scanId: string; onQueued: () => void
                         key={r.path}
                         className={`result-row ${r.isDirectory ? 'dir' : 'file'}`}
                         title={r.path}
-                        style={{ height: ROW_H }}
+                        style={{ height: ROW_H, ...gridStyle }}
                         tabIndex={0}
                         {...rowProps(revealItems(r.path, r.isDirectory))}
                       >
@@ -195,7 +216,7 @@ export default function FiltersTab(props: { scanId: string; onQueued: () => void
                           {r.category !== '' && (
                             <span className="dot" style={{ background: categoryColor(r.category) }} aria-hidden="true" />
                           )}
-                          {r.name}
+                          <PathCell path={r.path} />
                           {r.isReparsePoint && <span className="badge link">link</span>}
                           {r.isDirectory && <span className="badge muted">folder</span>}
                         </span>

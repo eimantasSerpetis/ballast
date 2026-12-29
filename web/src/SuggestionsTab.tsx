@@ -15,6 +15,8 @@ import { ProtectedLock, RiskBadge } from './QueueBits';
 import { ContextMenu, revealItems, useContextMenu } from './ContextMenu';
 import { ChevronIcon } from './icons';
 import { useWindowedRows } from './useWindowedRows';
+import { useResizableColumns } from './useResizableColumns';
+import PathCell from './PathCell';
 
 /**
  * Suggestions tab (slice 31, decisions 72–74): three risk columns (Safe / Review / Risky)
@@ -30,6 +32,16 @@ import { useWindowedRows } from './useWindowedRows';
 const RISK_ORDER = ['safe', 'review', 'risky'] as const;
 type Risk = (typeof RISK_ORDER)[number];
 const RISK_LABEL: Record<Risk, string> = { safe: 'Safe', review: 'Review', risky: 'Risky' };
+
+const SUGGESTION_COLUMNS = [
+  { key: 'main', label: 'Path', defaultWidth: 220, minWidth: 100 },
+  { key: 'size', label: 'Size', defaultWidth: 68, minWidth: 48 },
+  { key: 'mod', label: 'Modified', defaultWidth: 76, minWidth: 64 },
+  { key: 'action', label: 'Actions', defaultWidth: 32, minWidth: 28 },
+];
+
+type ResizableHandleProps = ReturnType<typeof useResizableColumns>['handleProps'];
+type ResizableGridStyle = ReturnType<typeof useResizableColumns>['gridStyle'];
 
 const SIZE_PRESETS: Array<{ value: string; label: string; bytes: number | null }> = [
   { value: 'any', label: 'Any size', bytes: null },
@@ -67,6 +79,7 @@ export default function SuggestionsTab(props: { scanId: string; rootPath: string
     risky: { ...DEFAULT_FILTER },
   });
   const [shown, setShown] = useState<Record<string, { shown: number; matched: number }>>({});
+  const { gridStyle, handleProps } = useResizableColumns('suggestions', SUGGESTION_COLUMNS);
 
   useEffect(() => {
     setData(null);
@@ -252,6 +265,8 @@ export default function SuggestionsTab(props: { scanId: string; rootPath: string
                     scope={filter.scope}
                     onShown={reportShown}
                     onQueued={onQueued}
+                    gridStyle={gridStyle}
+                    handleProps={handleProps}
                   />
                 );
               })}
@@ -300,8 +315,10 @@ function RuleCard(props: {
   scope: SuggestionScope;
   onShown: (ruleId: string, shown: number, matched: number) => void;
   onQueued: () => void;
+  gridStyle: ResizableGridStyle;
+  handleProps: ResizableHandleProps;
 }) {
-  const { group, scanId, rootPath, view, minBytes, scope, onShown, onQueued } = props;
+  const { group, scanId, rootPath, view, minBytes, scope, onShown, onQueued, gridStyle, handleProps } = props;
   const { menu, close, rowProps, triggerProps } = useContextMenu();
   const isFolderRule = group.layout === 'folders';
   const [levels, setLevels] = useState<Record<string, LevelState>>({});
@@ -523,6 +540,20 @@ function RuleCard(props: {
       </header>
       <p className="suggestion-why muted">{group.explanation}</p>
       {message && <p className="suggestion-message" role="status">{message}</p>}
+      <div className="suggestion-col-head" style={gridStyle}>
+        <span>
+          Path<span {...handleProps(0, 'Path')} />
+        </span>
+        <span>
+          Size<span {...handleProps(1, 'Size')} />
+        </span>
+        <span>
+          Modified<span {...handleProps(2, 'Modified')} />
+        </span>
+        <span aria-label="Actions">
+          <span {...handleProps(3, 'Actions')} />
+        </span>
+      </div>
       <div className="suggestion-list windowed-body" ref={listRef} onScroll={onScroll}>
         {flat.length === 0 && <p className="empty">Nothing matches this filter.</p>}
         {flat.length > 0 && (
@@ -566,6 +597,7 @@ function RuleCard(props: {
                     onToggleCheck={() => toggleCheck(item.row, item.rowKind)}
                     menuRowProps={rowProps(revealItems(item.row.path, item.row.isDirectory))}
                     menuTriggerProps={triggerProps(revealItems(item.row.path, item.row.isDirectory))}
+                    gridStyle={gridStyle}
                   />
                 );
               })}
@@ -592,6 +624,7 @@ function SuggestionRowView(props: {
     onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
     'aria-haspopup': 'menu';
   };
+  gridStyle: ResizableGridStyle;
 }) {
   const {
     row,
@@ -604,76 +637,72 @@ function SuggestionRowView(props: {
     onToggleCheck,
     menuRowProps,
     menuTriggerProps,
+    gridStyle,
   } = props;
   const isFolder = row.isDirectory;
   const canExpand = rowKind === 'folder' && isFolder;
   const relative = relativePath(rootPath, row.path);
+  const shownPath = relative.length > 0 ? relative : row.name;
 
   return (
     <div
       className={`suggestion-row ${isFolder ? 'folder' : 'file'}`}
-      style={{ height: CARD_ROW_H, paddingLeft: 8 + depth * 16 }}
+      style={{ height: CARD_ROW_H, ...gridStyle }}
       title={row.path}
       tabIndex={0}
       {...menuRowProps}
     >
-      {canExpand ? (
-        <button
-          className="suggestion-chevron"
-          onClick={onToggleExpand}
-          aria-expanded={expanded}
-          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${row.name}`}
-        >
-          <ChevronIcon open={expanded} />
-        </button>
-      ) : (
-        <span className="suggestion-chevron-spacer" />
-      )}
-      {row.isProtected ? (
-        <ProtectedLock />
-      ) : (
-        <label className="item-check">
-          <input
-            type="checkbox"
-            checked={checked}
-            onChange={onToggleCheck}
-            aria-label={`Queue ${row.name}`}
-          />
-        </label>
-      )}
-      <span className="suggestion-row-main">
-        <span className="suggestion-row-name">
-          {isFolder ? (row.name === '(scan root)' ? row.name : row.name) : row.name}
-        </span>
-        {isFolder ? (
-          <span className="suggestion-row-path">
-            {row.fileCount > 0 ? `${formatCount(row.fileCount)} file${row.fileCount === 1 ? '' : 's'} · ` : ''}
-            {formatBytes(row.bytes)}
-            {relative && relative !== row.name && <span className="muted"> · {relative}</span>}
-          </span>
+      <span className="suggestion-row-main" style={{ paddingLeft: depth * 16 }}>
+        {canExpand ? (
+          <button
+            className="suggestion-chevron"
+            onClick={onToggleExpand}
+            aria-expanded={expanded}
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${row.name}`}
+          >
+            <ChevronIcon open={expanded} />
+          </button>
         ) : (
-          <span className="suggestion-row-path muted">{elidePath(relative)}</span>
+          <span className="suggestion-chevron-spacer" />
         )}
+        {row.isProtected ? (
+          <ProtectedLock />
+        ) : (
+          <label className="item-check">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={onToggleCheck}
+              aria-label={`Queue ${row.name}`}
+            />
+          </label>
+        )}
+        <span className="suggestion-row-text">
+          <PathCell path={row.path} display={shownPath} />
+          {isFolder && row.fileCount > 0 && (
+            <span className="suggestion-row-path">
+              {formatCount(row.fileCount)} file{row.fileCount === 1 ? '' : 's'}
+            </span>
+          )}
+        </span>
       </span>
-      {!isFolder && (
-        <>
-          <span className="suggestion-row-meta">{formatBytes(row.bytes)}</span>
-          <span className="suggestion-row-mod">
-            {row.modifiedUtc && !row.modifiedUtc.startsWith('0001')
-              ? new Date(row.modifiedUtc).toLocaleDateString()
-              : ''}
-          </span>
-        </>
-      )}
-      <button
-        type="button"
-        className="row-menu-btn"
-        aria-label={`Actions for ${row.name}`}
-        title="Actions"
-        {...menuTriggerProps}
-      >
-        ⋯
-      </button>
+      <span className="suggestion-row-meta">{formatBytes(row.bytes)}</span>
+      <span className="suggestion-row-mod">
+        {!isFolder && row.modifiedUtc && !row.modifiedUtc.startsWith('0001')
+          ? new Date(row.modifiedUtc).toLocaleDateString()
+          : ''}
+      </span>
+      <span className="suggestion-row-actions">
+        <button
+          type="button"
+          className="row-menu-btn"
+          aria-label={`Actions for ${row.name}`}
+          title="Actions"
+          {...menuTriggerProps}
+        >
+          ⋯
+        </button>
+      </span>
     </div>
   );
 }
@@ -689,9 +718,3 @@ function relativePath(rootPath: string, fullPath: string): string {
   return target;
 }
 
-function elidePath(relative: string): string {
-  if (relative.length === 0) return '';
-  const segments = relative.split(/[\\/]/).filter((s) => s.length > 0);
-  if (segments.length <= 2) return segments.join('\\');
-  return `…\\${segments[0]}\\…\\${segments[segments.length - 1]}`;
-}

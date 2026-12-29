@@ -16,6 +16,8 @@ import {
 import { RiskBadge } from './QueueBits';
 import { ContextMenu, revealItems, useContextMenu } from './ContextMenu';
 import { useWindowedRows } from './useWindowedRows';
+import { useResizableColumns } from './useResizableColumns';
+import PathCell from './PathCell';
 
 /**
  * Cleanup queue page (slice 24): cross-scan entries + the full safe-delete chain.
@@ -26,6 +28,15 @@ import { useWindowedRows } from './useWindowedRows';
  * (Brief §6). Numbers shown in the dialog come from the server's dry-run DTO —
  * never recomputed client-side.
  */
+
+const QUEUE_COLUMNS = [
+  { key: 'path', label: 'Path', defaultWidth: 360, minWidth: 100 },
+  { key: 'risk', label: 'Risk', defaultWidth: 62, minWidth: 48 },
+  { key: 'size', label: 'Size', defaultWidth: 84, minWidth: 64 },
+  { key: 'scan', label: 'Source scan', defaultWidth: 88, minWidth: 64 },
+  { key: 'added', label: 'Added', defaultWidth: 96, minWidth: 76 },
+  { key: 'action', label: 'Actions', defaultWidth: 132, minWidth: 112 },
+];
 
 /** One delete/confirm target: the whole queue or a single path. */
 type DialogTarget = { kind: 'all' } | { kind: 'one'; path: string };
@@ -53,6 +64,7 @@ export default function QueueView(props: { onChanged: () => void }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [reloadRequired, setReloadRequired] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const { gridStyle, handleProps } = useResizableColumns('queue', QUEUE_COLUMNS);
   const QUEUE_ROW_H = 38;
   const queueEntries = queue?.entries ?? [];
   const { start, end, topOffset, totalHeight, onScroll } = useWindowedRows({
@@ -262,6 +274,35 @@ export default function QueueView(props: { onChanged: () => void }) {
         </p>
       )}
 
+      {results && (
+        <section className="queue-results" aria-label="Deletion results">
+          <h2>{resultsKind === 'undo' ? 'Undo results' : 'Deletion results'}</h2>
+          {results.freedBytes > 0 && resultsKind === 'delete' && (
+            <p>
+              Freed {formatBytes(results.freedBytes)}.
+            </p>
+          )}
+          {results.results.length === 0 && (
+            <p className="empty">
+              {resultsKind === 'undo'
+                ? 'Nothing to undo — the last delete batch is kept only in memory and a restart clears it.'
+                : 'Nothing to do.'}
+            </p>
+          )}
+          {results.results.length > 0 && (
+            <ResultCounts results={results.results} />
+          )}
+          {resultsKind === 'delete' && (
+            <>
+              <button className="primary" onClick={undo} disabled={busy || !results.canUndo}>
+                Undo last batch
+              </button>
+              <p className="queue-review-hint">“Undo last batch” is available only until the app restarts.</p>
+            </>
+          )}
+        </section>
+      )}
+
       {queue.count === 0 ? (
         <p className="empty">
           Nothing queued yet. Add items from Suggestions (checkbox + “Add checked”), Stats or Filters rows, or the
@@ -270,13 +311,25 @@ export default function QueueView(props: { onChanged: () => void }) {
       ) : (
         <>
           <div className="result-table queue-table">
-            <div className="result-head">
-              <span className="col-name">Path</span>
-              <span className="col-risk">Risk</span>
-              <span className="col-size">Size</span>
-              <span className="col-scan">Source scan</span>
-              <span className="col-mod">Added</span>
-              <span className="col-action" aria-label="Actions" />
+            <div className="result-head" style={gridStyle}>
+              <span className="col-name">
+                Path<span {...handleProps(0, 'Path')} />
+              </span>
+              <span className="col-risk">
+                Risk<span {...handleProps(1, 'Risk')} />
+              </span>
+              <span className="col-size">
+                Size<span {...handleProps(2, 'Size')} />
+              </span>
+              <span className="col-scan">
+                Source scan<span {...handleProps(3, 'Source scan')} />
+              </span>
+              <span className="col-mod">
+                Added<span {...handleProps(4, 'Added')} />
+              </span>
+              <span className="col-action" aria-label="Actions">
+                <span {...handleProps(5, 'Actions')} />
+              </span>
             </div>
             <div className="windowed-body" ref={listRef} onScroll={onScroll}>
               <div style={{ height: totalHeight, position: 'relative' }}>
@@ -286,13 +339,13 @@ export default function QueueView(props: { onChanged: () => void }) {
                       key={e.path}
                       className={`result-row ${e.isDirectory ? 'dir' : 'file'}`}
                       title={e.path}
-                      style={{ height: QUEUE_ROW_H }}
+                      style={{ height: QUEUE_ROW_H, ...gridStyle }}
                       tabIndex={0}
                       {...rowProps(revealItems(e.path, e.isDirectory))}
                     >
                       <span className="col-name">
                         {e.isDirectory && <span className="badge muted">folder</span>}
-                        <span className="queue-path">{e.path}</span>
+                        <PathCell path={e.path} />
                         {e.missing && (
                           <span
                             className="badge missing"
@@ -354,32 +407,6 @@ export default function QueueView(props: { onChanged: () => void }) {
         <section className="queue-review" aria-label="Dry-run review">
           <h2>Dry run — nothing deleted yet</h2>
           <ReviewTable review={dryRun} />
-        </section>
-      )}
-
-      {results && (
-        <section className="queue-results" aria-label="Deletion results">
-          <h2>{resultsKind === 'undo' ? 'Undo results' : 'Deletion results'}</h2>
-          {results.freedBytes > 0 && resultsKind === 'delete' && (
-            <p>
-              Freed {formatBytes(results.freedBytes)}.
-            </p>
-          )}
-          {results.results.length === 0 && (
-            <p className="empty">
-              {resultsKind === 'undo'
-                ? 'Nothing to undo — the last delete batch is kept only in memory and a restart clears it.'
-                : 'Nothing to do.'}
-            </p>
-          )}
-          {results.results.length > 0 && (
-            <ResultCounts results={results.results} />
-          )}
-          {resultsKind === 'delete' && (
-            <button className="primary" onClick={undo} disabled={busy || !results.canUndo}>
-              Undo last batch
-            </button>
-          )}
         </section>
       )}
 

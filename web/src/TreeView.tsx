@@ -3,6 +3,14 @@ import { api, formatBytes, formatCount, isNotFound, type ChildrenDto, type NodeD
 import { AddToQueueButton, ProtectedLock, RiskBadge, toQueueItem } from './QueueBits';
 import { ContextMenu, revealItems, useContextMenu } from './ContextMenu';
 import { useWindowedRows } from './useWindowedRows';
+import { useResizableColumns } from './useResizableColumns';
+import PathCell from './PathCell';
+
+const TREE_COLUMNS = [
+  { key: 'name', label: 'Name', defaultWidth: 420, minWidth: 120 },
+  { key: 'size', label: 'Size', defaultWidth: 90, minWidth: 64 },
+  { key: 'action', label: 'Actions', defaultWidth: 130, minWidth: 100 },
+];
 
 /**
  * Lazy tree (docs/ui-design.md tree tab): expanding a folder loads exactly one
@@ -13,6 +21,7 @@ import { useWindowedRows } from './useWindowedRows';
 export default function TreeView(props: { scanId: string; root: string; onQueued: () => void }) {
   const { scanId, root, onQueued } = props;
   const { menu, close, rowProps, triggerProps } = useContextMenu();
+  const { gridStyle, handleProps } = useResizableColumns('tree', TREE_COLUMNS);
   const [levels, setLevels] = useState<Record<string, ChildrenDto | 'loading' | 'error' | 'gone'>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['']));
   const [current, setCurrent] = useState('');
@@ -132,66 +141,79 @@ export default function TreeView(props: { scanId: string; root: string; onQueued
         </p>
       )}
 
-      <div className="tree-list" ref={listRef} onScroll={onScroll}>
-        <div style={{ height: totalHeight, position: 'relative' }}>
-          <div style={{ position: 'absolute', top: topOffset, left: 0, right: 0 }}>
-            {visible.map(({ node, depth, isOpen }, i) => (
-              <div
-                key={`${node.path}|${i}`}
-                className={`row ${node.isDirectory ? 'dir' : 'file'}`}
-                style={{ height: ROW_H, paddingLeft: depth * 18 }}
-                onClick={() => node.isDirectory && toggle(node)}
-                tabIndex={0}
-                {...rowProps(revealItems(node.path, node.isDirectory))}
-              >
-                <span className="row-name">
-                  {node.isDirectory ? (isOpen ? '▾ ' : '▸ ') : '  '}
-                  {node.name}
-                  {levels[node.path] === 'loading' ? ' …' : ''}
-                </span>
-                {node.isReparsePoint && <span className="badge link">link</span>}
-                {node.hasErrors && <span className="badge warn">⚠</span>}
-                <span className="row-size">{formatBytes(node.isDirectory ? node.totalSize : node.fileSize)}</span>
-                <span className="row-queue">
-                  {node.isProtected ? (
-                    <ProtectedLock />
-                  ) : (
-                    <>
-                      <RiskBadge risk="review" />
-                      <AddToQueueButton
-                      items={[
-                        toQueueItem(
-                          { path: node.path, isDirectory: node.isDirectory, size: node.isDirectory ? node.totalSize : node.fileSize },
-                          scanId,
-                        ),
-                      ]}
-                      onQueued={onQueued}
-                    />
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    className="row-menu-btn"
-                    aria-label={`Actions for ${node.name}`}
-                    title="Actions"
-                    {...triggerProps(revealItems(node.path, node.isDirectory))}
-                  >
-                    ⋯
-                  </button>
-                </span>
-              </div>
-            ))}
-          </div>
+      <div className="result-table tree-table">
+        <div className="result-head" style={gridStyle}>
+          <span className="col-name">
+            Name<span {...handleProps(0, 'Name')} />
+          </span>
+          <span className="col-size">
+            Size<span {...handleProps(1, 'Size')} />
+          </span>
+          <span className="col-action" aria-label="Actions">
+            <span {...handleProps(2, 'Actions')} />
+          </span>
         </div>
+        <div className="tree-list" ref={listRef} onScroll={onScroll}>
+          <div style={{ height: totalHeight, position: 'relative' }}>
+            <div style={{ position: 'absolute', top: topOffset, left: 0, right: 0 }}>
+              {visible.map(({ node, depth, isOpen }, i) => (
+                <div
+                  key={`${node.path}|${i}`}
+                  className={`result-row tree-row ${node.isDirectory ? 'dir' : 'file'}`}
+                  style={{ height: ROW_H, ...gridStyle }}
+                  onClick={() => node.isDirectory && toggle(node)}
+                  tabIndex={0}
+                  {...rowProps(revealItems(node.path, node.isDirectory))}
+                >
+                  <span className="col-name tree-name" style={{ paddingLeft: depth * 18 }}>
+                    <span className="tree-caret">{node.isDirectory ? (isOpen ? '▾' : '▸') : ''}</span>
+                    <PathCell path={node.path} />
+                    {levels[node.path] === 'loading' && <span className="muted">…</span>}
+                    {node.isReparsePoint && <span className="badge link">link</span>}
+                    {node.hasErrors && <span className="badge warn">⚠</span>}
+                  </span>
+                  <span className="col-size">{formatBytes(node.isDirectory ? node.totalSize : node.fileSize)}</span>
+                  <span className="col-action">
+                    {node.isProtected ? (
+                      <ProtectedLock />
+                    ) : (
+                      <>
+                        <RiskBadge risk="review" />
+                        <AddToQueueButton
+                        items={[
+                          toQueueItem(
+                            { path: node.path, isDirectory: node.isDirectory, size: node.isDirectory ? node.totalSize : node.fileSize },
+                            scanId,
+                          ),
+                        ]}
+                        onQueued={onQueued}
+                      />
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="row-menu-btn"
+                      aria-label={`Actions for ${node.name}`}
+                      title="Actions"
+                      {...triggerProps(revealItems(node.path, node.isDirectory))}
+                    >
+                      ⋯
+                    </button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
 
-        {rows.length === 0 && (
-          <p className="empty">
-            {rootLevel === 'error' ? 'Could not load the scan result.' :
-             rootLevel === 'gone' ? 'These results are no longer in memory (the host restarted or the scan tree was evicted) — rescan from the sidebar history.' :
-             rootLevel === 'loading' ? 'Loading…' :
-             'This folder is empty.'}
-          </p>
-        )}
+          {rows.length === 0 && (
+            <p className="empty">
+              {rootLevel === 'error' ? 'Could not load the scan result.' :
+               rootLevel === 'gone' ? 'These results are no longer in memory (the host restarted or the scan tree was evicted) — rescan from the sidebar history.' :
+               rootLevel === 'loading' ? 'Loading…' :
+               'This folder is empty.'}
+            </p>
+          )}
+        </div>
       </div>
       <ContextMenu menu={menu} onClose={close} />
     </div>
