@@ -3,9 +3,9 @@ Effort: medium (workflow rework + owner verification gate; replaces cancelled sl
 ## Goal
 Ship the React-cutover app as v0.2.0 through the tag-triggered release workflow, behind an explicit owner verification gate.
 ## Depends on
-Slices 20–27 and 29–32 all done (order per decision 77; 26 shipped nothing on its NO-GO verdict — decision 63 records it).
+Slices 20–27 and 29–35 all done (order per decisions 77 and 79; 26 shipped nothing on its NO-GO verdict — decision 63 records it). Slices 33–35 fix the findings of the first owner walkthrough (decisions 79–82); only the re-walk of the failed items remains as this slice's gate.
 ## Scope (in)
-- Owner verification gate (before tagging): the owner walks the published win-x64 build against the `docs/qa-checklist.md` (written in slice 30) — scan, results tabs incl. the Suggestions columns (folder grouping, filters, group → queue), the Explorer context menu, queue, delete-all with confirmation (file count shown), undo, history, `--web` mode, both themes. Fix session for what's broken (small fixes in this slice; larger ones become new slices before the tag).
+- Owner verification gate (before tagging): the owner re-walks the items tagged `Re-walk after slice NN` and the still-unchecked sections J, L, O in `docs/qa-checklist.md` on the published win-x64 build (first full walkthrough done 2026-12-29; findings triaged in decisions 79–82 → slices 33–35). Small cosmetics found in the re-walk are fixed inside this slice; anything larger becomes a slice before the tag.
 - `.github/workflows/release.yml` rebuild:
   - Build web UI (`npm ci && npm run build`) → publish `Ballast.Desktop` (win-x64 single-file, self-contained, untrimmed) → smoke-test the publish output via `--smoke-scan` → zip → GitHub release with auto notes.
   - Other RIDs: compile-only where the host builds (record which), same policy as the old workflow.

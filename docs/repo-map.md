@@ -128,7 +128,8 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `docs/suggestion-engine.md` — rule/suggestion engine design
 - `docs/ui-design.md` — UI design
 - `docs/scope.md` — MVP scope
-- `docs/qa-checklist.md` — numbered release-gate manual QA checklist (owner walkthrough: build/publish, hosts, sidebar, explorer, scan, results, suggestions, context menu, queue/delete/undo, history, errors, responsive, themes, safety invariants)
+- `docs/qa-checklist.md` — numbered release-gate manual QA checklist (owner walkthrough: build/publish, hosts, sidebar, explorer, scan, results, suggestions, context menu, queue/delete/undo, history, errors, responsive, themes, safety invariants) + "Walkthrough log" (owner notes triaged to slices; items tagged `Re-walk after slice NN`)
+- `docs/slices/33-qa-fix-round.md`, `34-scan-responsiveness.md`, `35-queue-path-columns.md` — pre-release fix slices from the first QA walkthrough (decisions 79–82)
 - `docs/backlog.md` — parked ideas
 - `docs/slices/NN-*.md` — one file per implementation slice (work orders + Done notes)
 - `docs/harness-switch.md` — Kilo→pi harness switch plan (guardrails spec, implementation notes, trial/cleanup steps)
@@ -142,5 +143,5 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 ## Current state
 
 - Done: slices 00–10, 13–15, 19–27, 29–32 (25: `Ballast.App` + App.Tests removed — Avalonia retired; the queue-flow coverage lives in WebApi.Tests since slice 24; 30: QA gate coder tests + `docs/qa-checklist.md`, owner walkthrough pending).
-- Next: 28 (release v0.2.0) after the owner walks `docs/qa-checklist.md`. Slice 11 (MFT, resliced React-era) is parked until after the release.
+- Next: 33 (QA fix round: confirm-token staleness J7 + G1/G6/H8/F5) → 34 (scan responsiveness on fast disks) → 35 (resizable columns + middle-ellipsis paths) → owner re-walk of the failed checklist items → 28 (release v0.2.0). First owner walkthrough triaged in decisions 79–82; notes in `docs/qa-checklist.md` "Walkthrough log". Slice 11 (MFT, resliced React-era) is parked until after the release.
 - Per-slice delivery details live in the slice files' Done notes — not here. Commands live in `AGENTS.md` — not here.

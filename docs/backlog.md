@@ -19,3 +19,11 @@ Parked ideas, not scheduled. Promote into `scope.md` (MVP or Later) when accepte
 - Custom titlebar for Ballast.Desktop (chromeless Photino window, HTML/CSS titlebar, min/max/close via WebMessage): blocked — Photino.NET 4.0.16 has no drag-region API (verified 2026-12-29, decision 70), so a frameless window is undraggable without a Win32 WM_NCLBUTTONDOWN hack. Revisit if Photino ships drag support
 - Per-rule filters on the Suggestions tab (rejected in decision 73 — too many controls; per-column filters shipped in slice 31)
 - More built-in suggestion rules (owner-requested 2026-12-29, decision 71): candidate post-release slice — new rules in the ruleset JSON + tests; UI needs nothing new
+
+## QA gate findings — triaged 2026-12-29 (decisions 79–82)
+
+First owner walkthrough findings moved out of the backlog into slices: **33** (J7 confirm-token staleness blocker + G1/G6/H8/F5), **34** (scan progress/cancel/request fairness on fast disks: F2, K4, C3), **35** (resizable columns + middle-ellipsis paths: H7). Owner notes live in `docs/qa-checklist.md` → "Walkthrough log". Still parked:
+
+- Explorer window foreground in `--web` mode (checklist I1) — accepted OS behaviour, decision 81; revisit only if a supported API appears
+- ACL-locked descendants of non-protected folders stay selectable/queueable — by design (decision 33 protects roots/ancestors); checklist wording clarified, no code change
+
