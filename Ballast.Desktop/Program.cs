@@ -58,6 +58,15 @@ internal static class Entry
                 // Matches the web shell minimum (decision 49; slice 29).
                 .SetMinSize(560, 400)
                 .SetUseOsDefaultLocation(false);
+            // Photino.NET 4.0.16 exposes SetIconFile(path); .ico window icons are Windows-only.
+            if (OperatingSystem.IsWindows())
+            {
+                var iconPath = WindowIcon.EnsureFile();
+                if (iconPath is not null)
+                {
+                    win.SetIconFile(iconPath);
+                }
+            }
             win.Center();
             win.Load(new Uri($"http://127.0.0.1:{Program.Port}/"));
             win.WaitForClose(); // blocks the main thread until the user closes the window

@@ -12,11 +12,19 @@
     <!-- Ballast.WebApi stays framework-dependent for `dotnet run`; its managed dll is
          bundled into this single file at publish. -->
     <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <!-- Slice 28: the exe carries the Ballast mark on Windows. -->
+    <ApplicationIcon Condition="'$(RuntimeIdentifier)' == '' Or '$(RuntimeIdentifier)' == 'win-x64'">..\docs\brand\ballast-icon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Ballast.WebApi\Ballast.WebApi.csproj" />
     <PackageReference Include="Photino.NET" />
+  </ItemGroup>
+
+  <!-- Slice 28: the window icon file is embedded and extracted at runtime (Photino's
+       SetIconFile takes a file path). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\docs\brand\ballast-icon.ico" LogicalName="Ballast.Desktop.ballast.ico" />
   </ItemGroup>
 
   <!-- The React bundle is compiled into the exe (served from memory, not disk paths).

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="430" viewBox="0 0 820 430" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="820" height="430" fill="#ffffff"/>
+
+  <defs>
+    <!-- C3a: detailed plumb weight + protruding keel fin -->
+    <symbol id="c3a" viewBox="0 0 64 64">
+      <circle cx="32" cy="9.5" r="6.2" fill="none" stroke="#F97316" stroke-width="4.4"/>
+      <rect x="24" y="17" width="16" height="5.5" rx="2.75" fill="#C2410C"/>
+      <path fill-rule="evenodd" d="M22 23.5 H42 L50 42.5 H14 Z M32 28.5 A3.2 3.2 0 1 0 32 34.9 A3.2 3.2 0 1 0 32 28.5 Z" fill="#EA580C"/>
+      <path d="M22 23.5 H27 L20 42.5 H14 Z" fill="#FB923C"/>
+      <path d="M37 23.5 H42 L50 42.5 H43 Z" fill="#C2410C"/>
+      <rect x="11" y="41.5" width="42" height="11.5" rx="5.75" fill="#C2410C"/>
+      <rect x="14" y="43" width="36" height="2.4" rx="1.2" fill="#F97316"/>
+      <path d="M25 51.5 H39 V56.5 Q39 60.5 35 60.5 H29 Q25 60.5 25 56.5 Z" fill="#9A3412"/>
+    </symbol>
+    <symbol id="c3a-mono" viewBox="0 0 64 64">
+      <circle cx="32" cy="9.5" r="6.2" fill="none" stroke="#1f2937" stroke-width="4.4"/>
+      <rect x="24" y="17" width="16" height="5.5" rx="2.75" fill="#1f2937"/>
+      <path fill-rule="evenodd" d="M22 23.5 H42 L50 42.5 H14 Z M32 28.5 A3.2 3.2 0 1 0 32 34.9 A3.2 3.2 0 1 0 32 28.5 Z" fill="#1f2937"/>
+      <rect x="11" y="41.5" width="42" height="11.5" rx="5.75" fill="#1f2937"/>
+      <path d="M25 51.5 H39 V56.5 Q39 60.5 35 60.5 H29 Q25 60.5 25 56.5 Z" fill="#1f2937"/>
+    </symbol>
+
+    <!-- C3b: detailed plumb weight + tapered boat-hull keel and rope ears -->
+    <symbol id="c3b" viewBox="0 0 64 64">
+      <circle cx="32" cy="9.5" r="6.2" fill="none" stroke="#F97316" stroke-width="4.4"/>
+      <circle cx="21.5" cy="20" r="2.3" fill="#9A3412"/>
+      <circle cx="42.5" cy="20" r="2.3" fill="#9A3412"/>
+      <rect x="24" y="17" width="16" height="5.5" rx="2.75" fill="#C2410C"/>
+      <path fill-rule="evenodd" d="M22 23.5 H42 L49 42 H15 Z M32 28.5 A3.2 3.2 0 1 0 32 34.9 A3.2 3.2 0 1 0 32 28.5 Z" fill="#EA580C"/>
+      <path d="M22 23.5 H27 L20.5 42 H15 Z" fill="#FB923C"/>
+      <path d="M37 23.5 H42 L49 42 H42.5 Z" fill="#C2410C"/>
+      <path d="M11 42 H53 L50 49.5 Q48 58.5 41 58.5 H23 Q16 58.5 14 49.5 Z" fill="#C2410C"/>
+      <rect x="14" y="43.5" width="36" height="2.4" rx="1.2" fill="#F97316"/>
+      <path d="M17 48.5 H47 L45.5 51.5 H18.5 Z" fill="#9A3412"/>
+    </symbol>
+    <symbol id="c3b-mono" viewBox="0 0 64 64">
+      <circle cx="32" cy="9.5" r="6.2" fill="none" stroke="#1f2937" stroke-width="4.4"/>
+      <circle cx="21.5" cy="20" r="2.3" fill="#1f2937"/>
+      <circle cx="42.5" cy="20" r="2.3" fill="#1f2937"/>
+      <rect x="24" y="17" width="16" height="5.5" rx="2.75" fill="#1f2937"/>
+      <path fill-rule="evenodd" d="M22 23.5 H42 L49 42 H15 Z M32 28.5 A3.2 3.2 0 1 0 32 34.9 A3.2 3.2 0 1 0 32 28.5 Z" fill="#1f2937"/>
+      <path d="M11 42 H53 L50 49.5 Q48 58.5 41 58.5 H23 Q16 58.5 14 49.5 Z" fill="#1f2937"/>
+    </symbol>
+  </defs>
+
+  <text x="32" y="42" font-size="22" font-weight="600" fill="#111827">Ballast logo — C3 variants (revision 2)</text>
+  <text x="32" y="66" font-size="13" fill="#6b7280">Two directions built on C3 · flat orange shapes, no gradients/filters · legible at 16 px and in monochrome</text>
+
+  <!-- C3a -->
+  <text x="32" y="106" font-size="15" font-weight="600" fill="#111827">C3a · keel fin</text>
+  <use href="#c3a" x="32" y="122" width="150" height="150"/>
+  <use href="#c3a" x="204" y="176" width="48" height="48"/>
+  <use href="#c3a" x="204" y="240" width="16" height="16"/>
+  <use href="#c3a-mono" x="250" y="176" width="48" height="48"/>
+  <use href="#c3a-mono" x="264" y="240" width="16" height="16"/>
+  <text x="32" y="300" font-size="11" fill="#6b7280">150 px · 48 px · 16 px · mono 48/16</text>
+  <text x="32" y="326" font-size="12" fill="#374151">C3 plus a dark protruding keel fin under</text>
+  <text x="32" y="344" font-size="12" fill="#374151">the rounded keel plate — more ship, same</text>
+  <text x="32" y="362" font-size="12" fill="#374151">weight silhouette.</text>
+
+  <!-- C3b -->
+  <text x="440" y="106" font-size="15" font-weight="600" fill="#111827">C3b · tapered keel &amp; rope ears</text>
+  <use href="#c3b" x="440" y="122" width="150" height="150"/>
+  <use href="#c3b" x="612" y="176" width="48" height="48"/>
+  <use href="#c3b" x="612" y="240" width="16" height="16"/>
+  <use href="#c3b-mono" x="658" y="176" width="48" height="48"/>
+  <use href="#c3b-mono" x="672" y="240" width="16" height="16"/>
+  <text x="440" y="300" font-size="11" fill="#6b7280">150 px · 48 px · 16 px · mono 48/16</text>
+  <text x="440" y="326" font-size="12" fill="#374151">C3 with a tapered boat-hull base, a</text>
+  <text x="440" y="344" font-size="12" fill="#374151">darker seam and two rope-end knobs at</text>
+  <text x="440" y="362" font-size="12" fill="#374151">the collar.</text>
+
+  <text x="32" y="408" font-size="12" fill="#6b7280">Pick C3a or C3b (revision round 2 of 2). Final assets will be built from the pick.</text>
+</svg>

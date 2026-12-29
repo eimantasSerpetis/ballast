@@ -9,8 +9,8 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `Ballast.Ai` — placeholder for AI verification (post-MVP; currently empty)
 - `Ballast.Cli` — headless CLI over Core (scan, filters, suggestions)
 - `Ballast.WebApi` — ASP.NET Core minimal API + React UI backend (loopback-only); endpoints cover scan sessions, per-scan stats/largest/filter/suggestions, the cleanup queue, and the guarded safe-delete chain (dry-run/delete/delete-all/undo/log)
-- `Ballast.Desktop` — desktop host (slice 27): runs WebApi in-process on loopback, Photino webview window by default, `--web` browser mode, `--smoke-scan <dir>` headless; single-file self-contained win-x64 publish
-- `web/` — React + TypeScript + Vite prototype UI (built to `web/dist`, served by Ballast.WebApi)
+- `Ballast.Desktop` — desktop host (slice 27): runs WebApi in-process on loopback, Photino webview window by default, `--web` browser mode, `--smoke-scan <dir>` headless; single-file self-contained win-x64 publish; window/exe icon (slice 28)
+- `web/` — React + TypeScript + Vite UI (built to `web/dist`, served by Ballast.WebApi); `web/public/` holds the Ballast favicon assets
 - `tests/Ballast.Core.Tests` — unit tests for Core (fake filesystem)
 - `tests/Ballast.IntegrationTests` — real-drive read-only tests gated on `BALLAST_TEST_REALPATH`, plus the destructive-safe trash round trip (`TrashRoundTripTests.cs`, platform-level + executor-level + real-error assertion) gated on `BALLAST_TEST_TRASH` (on in CI)
 - `tests/Ballast.WebApi.Tests` — unit tests for the WebApi service layer, incl. the queue-flow coverage ported from the retired App.Tests (slice 24/25)
@@ -79,12 +79,13 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `Program.cs` — `Entry.Main`: parses args (DesktopOptions), dispatches window / `--web` / `--smoke-scan`; window mode runs the server in the background and a Photino window on the main thread (MinSize 560×400)
 - `DesktopOptions.cs` — arg parsing (default window, `--web`, `--smoke-scan <dir>`, usage errors)
 - `UiAssets.cs` — resolves the embedded React bundle (`EmbeddedFileProvider` over `web/dist` resources) or null when not embedded
+- `WindowIcon.cs` — slice 28: extracts the embedded `ballast-icon.ico` to temp for Photino `SetIconFile`
 - `SmokeScan.cs` — headless smoke: boots the host, verifies the served UI + confirm token, scans a directory through the API, exits 0 on completion
 
 ### web/
 - `src/App.tsx` — cutover shell: sidebar + main view (explorer/results/queue) + bottom bar; one SSE stream for the active scan; history reopen-or-rescan matching against /api/sessions; owns the live queue badge count
 - `src/tokens.css` — design tokens (decisions 58/66): light + dark palettes (surfaces, elevation, threshold/risk/category colors), spacing, type scale, radii, motion; no theme API
-- `src/Sidebar.tsx` — persistent sidebar: drives with threshold bars, quick targets, recents, history rows, sidebar-footer theme toggle (localStorage, no-flash inline script in `index.html`) + queue entry with live count badge; icon rail below ~720px
+- `src/Sidebar.tsx` — persistent sidebar: brand mark + title, drives with threshold bars, quick targets, recents, history rows, sidebar-footer theme toggle (localStorage, no-flash inline script in `index.html`) + queue entry with live count badge; icon rail below ~720px
 - `src/ExplorerView.tsx` — breadcrumb + quick stats + windowed rows (folders first, name-sorted); locked stub rows with expandable note, reparse glyph; stale-fetch abort on navigation
 - `src/BottomBar.tsx` — [Scan this folder]↔[Cancel] + inline progress (determinate % for drive roots only — decision 45; visible accent fill since slice 35), counters, skipped badge
 - `src/ResultsView.tsx` — post-scan results: summary + working tab strip (Tree / Stats / Filters / Suggestions), tab state client-side
@@ -102,7 +103,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `src/Toast.tsx` — slice 32 inline toast host for reveal/copy feedback
 - `src/api.ts` — typed fetch helpers + DTO interfaces + formatters (incl. explorer/sessions clients; slice-24 destructive calls send the `X-Ballast-Confirm` header from the injected token + `confirmed=true`; slice 33 on `400 confirmation required` re-fetches `/` with no-store, refreshes `window.__ballastConfirm` and retries the same confirmed payload once)
 - `src/index.css` — plain CSS shell layout + component styling (imports tokens.css; no component library); modernized states/transitions + narrow-window (560×400) rules (slice 29)
-- `index.html` — Vite entry; inline pre-paint theme script reads `localStorage['ballast-theme']`
+- `index.html` — Vite entry; favicon links (svg + ico + apple-touch-icon); inline pre-paint theme script reads `localStorage['ballast-theme']`
 
 ## Tests
 
@@ -119,7 +120,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `.gitattributes` — LF line-ending policy
 - `.editorconfig` — code style
 - `.github/workflows/ci.yml` — CI (web UI build via setup-node, then dotnet build + test, then desktop publish + published-exe smoke scan)
-- `.github/workflows/release.yml` — inert since slice 25 (`Ballast.App` removed; slice 28 rebuilds it for the v0.2.0 React release); tag pushes are accepted but produce no artifacts and no release
+- `.github/workflows/release.yml` — slice 28 release workflow: validates + extracts the `CHANGELOG.md` section for the tag (fails when missing), builds the web UI, publishes + smoke-tests win-x64 (`Ballast_win-x64.zip`), compile-only publishes linux-x64/osx-arm64/osx-x64 zips, creates the GitHub release with that section as body (prerelease tags → draft only)
 
 ## Docs index
 
@@ -133,17 +134,20 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `docs/qa-checklist.md` — numbered release-gate manual QA checklist (owner walkthrough: build/publish, hosts, sidebar, explorer, scan, results, suggestions, context menu, queue/delete/undo, history, errors, responsive, themes, safety invariants) + "Walkthrough log" (owner notes triaged to slices; items tagged `Re-walk after slice NN`)
 - `docs/slices/33-qa-fix-round.md`, `34-scan-responsiveness.md`, `35-queue-path-columns.md` — pre-release fix slices from the first QA walkthrough (decisions 79–82)
 - `docs/backlog.md` — parked ideas
+- `docs/brand/` — slice 28 logo assets: `ballast-logo.svg` (hero), `ballast-mark.svg` (small), `ballast-logo-256.png`, `ballast-icon.ico`, draft contact sheets (`logo-drafts*.svg`)
+- `CHANGELOG.md` — user-facing release notes (one section per release; release body source)
 - `docs/slices/NN-*.md` — one file per implementation slice (work orders + Done notes)
 - `docs/harness-switch.md` — Kilo→pi harness switch plan (guardrails spec, implementation notes, trial/cleanup steps)
 - `.pi/prompts/plan.md` — pi planner prompt (steady-state planning role)
 - `.pi/prompts/slice.md` — pi coder prompt (pointer; rules live in AGENTS.md)
 - `.pi/extensions/guardrails.ts` — pi extension: destructive-command gate (outside repo/temp), `%LOCALAPPDATA%\Ballast` + secrets protection, `/plan-mode`
+- `scripts/changelog-section.mjs` — extracts a `CHANGELOG.md` release section by tag (prerelease falls back to base version; exit 1 when missing); check: `node scripts/changelog-section.test.mjs`
 - `scripts/guardrails.test.mjs` — checklist for the guardrails extension (`node scripts/guardrails.test.mjs`)
 - `Ballast.Desktop.csproj` — Sdk.Web host; conditional `web/dist` embedding (Node-free builds stay clean); PublishSingleFile + SelfContained(RID-gated) + IncludeNativeLibrariesForSelfExtract
 - `docs/repo-map.md` — this file
 
 ## Current state
 
-- Done: slices 00–10, 13–15, 19–27, 29–32 (25: `Ballast.App` + App.Tests removed — Avalonia retired; the queue-flow coverage lives in WebApi.Tests since slice 24; 30: QA gate coder tests + `docs/qa-checklist.md`, owner walkthrough pending).
-- Next: 33 (QA fix round: confirm-token staleness J7 + G1/G6/H8/F5) → 34 (scan responsiveness on fast disks) → 35 (resizable columns + middle-ellipsis paths) → owner re-walk of the failed checklist items → 28 (release v0.2.0). First owner walkthrough triaged in decisions 79–82; notes in `docs/qa-checklist.md` "Walkthrough log". Slice 11 (MFT, resliced React-era) is parked until after the release.
+- Done: slices 00–10, 13–15, 19–35, 28 (v0.2.0 release slice: logo/brand, README, CHANGELOG, tag-triggered release workflow; QA gate checklist signed off on `4d1ffcf`, O4 skipped).
+- Next: slice 11 (MFT fast scan, resliced React-era) is parked as the first post-release candidate; remaining near-term candidates in `docs/scope.md` / `docs/backlog.md`.
 - Per-slice delivery details live in the slice files' Done notes — not here. Commands live in `AGENTS.md` — not here.

@@ -65,7 +65,10 @@ export default function Sidebar(props: {
 
   return (
     <aside className="sidebar" aria-label="Locations">
-      <h1 className="brand">Ballast</h1>
+      <h1 className="brand">
+        <img className="brand-mark" src="/favicon.svg" alt="" aria-hidden="true" />
+        Ballast
+      </h1>
 
       <section aria-label="Drives">
         <h2>Drives</h2>

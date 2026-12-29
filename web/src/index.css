@@ -182,10 +182,14 @@ input, select {
   transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 .brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
   font-size: var(--text-lg);
   margin: var(--sp-1) 0 var(--sp-3);
   letter-spacing: 0.02em;
 }
+.brand-mark { width: 22px; height: 22px; flex-shrink: 0; }
 .sidebar h2 {
   font-size: var(--text-xs);
   text-transform: uppercase;

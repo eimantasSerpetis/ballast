@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Ballast">
+  <!-- Ballast small-size mark (slice 28, decision 84): simplified plumb weight for 16 px and favicon use. -->
+  <circle cx="32" cy="10.5" r="6.5" fill="none" stroke="#F97316" stroke-width="5"/>
+  <rect x="25.5" y="18.5" width="13" height="6" rx="3" fill="#C2410C"/>
+  <path d="M21 24 H43 L50 43 H14 Z" fill="#EA580C"/>
+  <rect x="11" y="42.5" width="42" height="13" rx="6.5" fill="#C2410C"/>
+</svg>

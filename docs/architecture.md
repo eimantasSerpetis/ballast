@@ -48,3 +48,7 @@
 - NTFS hardlinks double-counted (backlog).
 - Cloud placeholder (OneDrive) sizes not interpreted (out of MVP).
 - Undo limited to what the OS trash supports; permanent deletes (extra confirmation) are logged but not undoable.
+
+## Release pipeline (slice 28, decision 84)
+- Tag push `v*` triggers `.github/workflows/release.yml`: a `changelog` job extracts the matching `CHANGELOG.md` section with `scripts/changelog-section.mjs` (fails the run if missing; prerelease tags use the base version section), `windows` builds the web UI + publishes + smoke-tests `Ballast.Desktop.exe` and zips `Ballast_win-x64.zip`, `cross` does compile-only publishes for linux-x64/osx-arm64/osx-x64, and `release` creates the GitHub release with the section as body plus an asset/platform note. Prerelease tags create a **draft** release only.
+- Branding (slice 28): chosen mark C3 (detailed plumb weight, flat orange shapes) in `docs/brand/`; `web/public/favicon.svg` is the simplified small mark; `Ballast.Desktop` embeds `ballast-icon.ico` for the exe (`ApplicationIcon`) and window (`SetIconFile` after extracting to temp since Photino takes a path).

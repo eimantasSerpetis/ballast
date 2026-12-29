@@ -83,4 +83,17 @@ public class HostBootstrapTests
 
         Assert.Contains(resources, r => r.StartsWith("Ballast.Desktop.wwwroot.assets.", StringComparison.Ordinal));
     }
+
+    // --- WindowIcon (slice 28) ---
+
+    [Fact]
+    public void EnsureFile_ExtractsEmbeddedIcon()
+    {
+        var path = WindowIcon.EnsureFile();
+
+        Assert.NotNull(path);
+        Assert.True(File.Exists(path));
+        Assert.True(new FileInfo(path).Length > 0);
+        Assert.Equal(path, WindowIcon.EnsureFile());
+    }
 }

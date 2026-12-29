@@ -221,6 +221,8 @@ Inline owner notes from the first walkthrough (2026-12-29, published exe + local
 
 Re-walk groups: slice 33 → J7–J13, L, O, F5, G1, G6, H8; slice 34 → C3, F2, F3, K4; slice 35 → H7 layout note. I1 and H10 need no re-walk (accepted behaviour / clarified wording).
 
+Re-walk of the slice 33–35 items passed on `4d1ffcf`; O4 skipped as not needed at this time.
+
 ## Sign-off
 
 | Field | Value |

@@ -1,10 +1,12 @@
 name: Release
 
-# Slice 25: Ballast.App (the Avalonia app) was removed from the repo — the React
-# WebApi UI (slices 19–24) is the presentation layer now. There is no desktop
-# artifact to publish, so this workflow is intentionally inert: it accepts `v*`
-# tags, skips the publish job, and creates no GitHub release. Slice 28 rebuilds
-# this file for the v0.2.0 React release. Do not "fix" the skipped job here.
+# Slice 28: tag-triggered release for the React desktop app (decision 84).
+# Builds the web UI, publishes Ballast.Desktop as a single-file self-contained
+# executable, smoke-tests the Windows build, packages zips and publishes a GitHub
+# release whose body is the matching CHANGELOG.md section (the job fails if the
+# tag has no section). Prerelease tags (e.g. v0.2.0-rc.1) create a DRAFT release
+# only; their notes use the base version section. Linux/macOS artifacts are
+# compile-only (built, never run) and are labeled experimental.
 on:
   push:
     tags:
@@ -14,9 +16,170 @@ permissions:
   contents: write
 
 jobs:
-  publish:
-    if: false # Slice 25: no App to publish; rebuilt in slice 28 (release v0.2.0)
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Extract CHANGELOG section
+        run: |
+          node scripts/changelog-section.mjs "${GITHUB_REF_NAME}" CHANGELOG.md --out release-body.md
+
+      - name: Upload release body
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-body
+          path: release-body.md
+
+  windows:
+    needs: changelog
     runs-on: windows-latest
     steps:
-      - name: Placeholder (job intentionally disabled, see comment above)
-        run: echo "Ballast.App was removed in slice 25; the release workflow returns in slice 28."
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build web UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Publish desktop host (win-x64)
+        run: dotnet publish Ballast.Desktop -c Release -r win-x64
+
+      - name: Smoke scan (published exe)
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP "smoke-fixture"
+          New-Item -ItemType Directory -Force -Path (Join-Path $fixture "nested") | Out-Null
+          Set-Content -Path (Join-Path $fixture "a.txt") -Value "hello"
+          Set-Content -Path (Join-Path $fixture "nested/b.bin") -Value "world"
+          & "Ballast.Desktop/bin/Release/net10.0/win-x64/publish/Ballast.Desktop.exe" --smoke-scan $fixture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package win-x64
+        shell: pwsh
+        run: |
+          $exe = "Ballast.Desktop/bin/Release/net10.0/win-x64/publish/Ballast.Desktop.exe"
+          if (-not (Test-Path $exe)) { throw "Published exe not found: $exe" }
+          Compress-Archive -Path $exe -DestinationPath "Ballast_win-x64.zip"
+
+      - name: Upload win-x64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ballast_win-x64
+          path: Ballast_win-x64.zip
+
+  cross:
+    # Compile-only builds for non-Windows RIDs: published but never executed or
+    # tested by CI or the maintainer. Labeled experimental in the release body.
+    needs: changelog
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [linux-x64, osx-arm64, osx-x64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build web UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Publish desktop host (${{ matrix.rid }})
+        run: dotnet publish Ballast.Desktop -c Release -r ${{ matrix.rid }}
+
+      - name: Package ${{ matrix.rid }}
+        run: |
+          bin="Ballast.Desktop/bin/Release/net10.0/${{ matrix.rid }}/publish/Ballast.Desktop"
+          test -f "$bin"
+          zip -j "Ballast_${{ matrix.rid }}.zip" "$bin"
+
+      - name: Upload ${{ matrix.rid }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ballast_${{ matrix.rid }}
+          path: Ballast_${{ matrix.rid }}.zip
+
+  release:
+    needs: [changelog, windows, cross]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download release body
+        uses: actions/download-artifact@v4
+        with:
+          name: release-body
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Build release notes
+        run: |
+          {
+            cat release-body.md
+            echo ""
+            echo "---"
+            echo ""
+            echo "### Release assets"
+            echo ""
+            echo "- \`Ballast_win-x64.zip\` — Windows x64 (smoke-tested \`Ballast.Desktop.exe\`)."
+            echo "- \`Ballast_linux-x64.zip\` — Linux x64: compile-only build for testing, not tested by the maintainer."
+            echo "- \`Ballast_osx-arm64.zip\` — macOS arm64: compile-only build for testing, not tested by the maintainer."
+            echo "- \`Ballast_osx-x64.zip\` — macOS x64: compile-only build for testing, not tested by the maintainer."
+            echo ""
+            echo "> **Platform note:** Linux and macOS builds are for testing only and have not been tested by the maintainer."
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          args=(release create "$tag" release-assets/*.zip
+            --title "Ballast $tag"
+            --notes-file release-notes.md)
+          # Prerelease tags create a DRAFT release only — never a published one.
+          if [[ "$tag" == *-* ]]; then
+            args+=(--draft --prerelease)
+          fi
+          gh "${args[@]}"

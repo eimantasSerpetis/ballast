@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" role="img" aria-label="Ballast">
+  <!-- Ballast hero mark (slice 28, decision 84): detailed plumb weight in flat orange shapes. -->
+  <circle cx="32" cy="10.5" r="6.5" fill="none" stroke="#F97316" stroke-width="4.5"/>
+  <rect x="24" y="18.5" width="16" height="5.5" rx="2.75" fill="#C2410C"/>
+  <path fill-rule="evenodd" d="M22 25 H42 L50 45 H14 Z M32 30.5 A3.2 3.2 0 1 0 32 36.9 A3.2 3.2 0 1 0 32 30.5 Z" fill="#EA580C"/>
+  <path d="M22 25 H27 L20 45 H14 Z" fill="#FB923C"/>
+  <path d="M37 25 H42 L50 45 H43 Z" fill="#C2410C"/>
+  <rect x="11" y="44" width="42" height="13" rx="6.5" fill="#C2410C"/>
+  <rect x="14" y="45.5" width="36" height="2.5" rx="1.25" fill="#F97316"/>
+</svg>
