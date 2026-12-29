@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Ballast.Core.FileSystem;
 
 namespace Ballast.Core.Scanning;
@@ -7,6 +8,12 @@ public sealed record ScannerOptions
 {
     /// <summary>Worker count for the parallel directory queue. 0 means one worker per CPU core.</summary>
     public int WorkerCount { get; init; }
+
+    /// <summary>
+    /// Minimum time between live progress reports (decision 80). The final snapshot is always
+    /// reported. Tests can shrink this to force many intermediate reports.
+    /// </summary>
+    public TimeSpan ProgressInterval { get; init; } = TimeSpan.FromMilliseconds(100);
 
     public static ScannerOptions Default { get; } = new();
 }
@@ -56,20 +63,27 @@ public static class Scanner
             workerCount = 1;
         }
 
-        var session = new ScanSession(fileSystem, progress, cancellationToken);
+        var interval = options.ProgressInterval < TimeSpan.Zero ? TimeSpan.Zero : options.ProgressInterval;
+        var session = new ScanSession(fileSystem, progress, cancellationToken, interval);
         return session.Run(rootPath, workerCount);
     }
 
-    private sealed class ScanSession(IFileSystem fileSystem, IProgress<ScanProgress>? progress, CancellationToken cancellationToken)
+    private sealed class ScanSession(
+        IFileSystem fileSystem,
+        IProgress<ScanProgress>? progress,
+        CancellationToken cancellationToken,
+        TimeSpan progressInterval)
     {
-        private readonly ConcurrentQueue<(SizeNode Node, string Path)> _queue = new();
+        private readonly BlockingCollection<(SizeNode Node, string Path)> _queue = new();
         private readonly ConcurrentBag<ScanError> _errors = [];
+        private readonly object _reportGate = new();
+        private readonly long _progressIntervalTicks = (long)(progressInterval.TotalSeconds * Stopwatch.Frequency);
+        private long _lastReportTimestamp = -1;
         private long _files;
         private long _bytes;
         private long _directories;
         private long _pendingDirectories;
         private long _reparsePoints;
-        private int _rootComplete;
 
         public ScanResult Run(string rootPath, int workerCount)
         {
@@ -88,17 +102,28 @@ public static class Scanner
             var workers = new Task[workerCount];
             for (var i = 0; i < workerCount; i++)
             {
-                workers[i] = Task.Run(WorkerLoop, CancellationToken.None);
+                // Dedicated long-running threads keep the request-serving thread pool free.
+                workers[i] = Task.Factory.StartNew(
+                    WorkerLoop,
+                    CancellationToken.None,
+                    TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default);
             }
 
-            Task.WaitAll(workers);
+            try
+            {
+                Task.WaitAll(workers);
+            }
+            finally
+            {
+                _queue.Dispose();
+            }
 
             return BuildResult(root, cancelled: cancellationToken.IsCancellationRequested);
         }
 
         private void WorkerLoop()
         {
-            SpinWait spin = new();
             while (true)
             {
                 if (cancellationToken.IsCancellationRequested)
@@ -106,20 +131,26 @@ public static class Scanner
                     return;
                 }
 
-                if (_queue.TryDequeue(out var item))
+                (SizeNode Node, string Path) item;
+                try
                 {
-                    Interlocked.Decrement(ref _pendingDirectories);
-                    Process(item.Node, item.Path);
-                    spin.Reset();
-                    continue;
+                    // Blocks until work arrives, the queue completes, or the scan is cancelled.
+                    if (!_queue.TryTake(out item, Timeout.Infinite, cancellationToken))
+                    {
+                        return;
+                    }
                 }
-
-                if (Volatile.Read(ref _rootComplete) != 0)
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (ObjectDisposedException)
                 {
                     return;
                 }
 
-                spin.SpinOnce();
+                Interlocked.Decrement(ref _pendingDirectories);
+                Process(item.Node, item.Path);
             }
         }
 
@@ -224,18 +255,33 @@ public static class Scanner
         private void EnqueueDirectory(SizeNode node, string path)
         {
             Interlocked.Increment(ref _pendingDirectories);
-            _queue.Enqueue((node, path));
+            _queue.Add((node, path));
         }
 
-        private void ReportProgress(string? currentDirectory)
+        private void ReportProgress(string? currentDirectory, bool force = false)
         {
-            progress?.Report(new ScanProgress(
-                Files: Interlocked.Read(ref _files),
-                Bytes: Interlocked.Read(ref _bytes),
-                DirectoriesDiscovered: Interlocked.Read(ref _directories),
-                DirectoriesPending: Interlocked.Read(ref _pendingDirectories),
-                Errors: _errors.Count,
-                CurrentDirectory: currentDirectory));
+            if (progress is null)
+            {
+                return;
+            }
+
+            lock (_reportGate)
+            {
+                var now = Stopwatch.GetTimestamp();
+                if (!force && _lastReportTimestamp >= 0 && now - _lastReportTimestamp < _progressIntervalTicks)
+                {
+                    return;
+                }
+
+                _lastReportTimestamp = now;
+                progress.Report(new ScanProgress(
+                    Files: Interlocked.Read(ref _files),
+                    Bytes: Interlocked.Read(ref _bytes),
+                    DirectoriesDiscovered: Interlocked.Read(ref _directories),
+                    DirectoriesPending: Interlocked.Read(ref _pendingDirectories),
+                    Errors: _errors.Count,
+                    CurrentDirectory: currentDirectory));
+            }
         }
 
         /// <summary>Finalizes a node's totals and propagates completion to ancestors.</summary>
@@ -259,8 +305,8 @@ public static class Scanner
                 parent = node.Parent;
             }
 
-            // Root completed => every node completed; idle workers observe this and exit.
-            Volatile.Write(ref _rootComplete, 1);
+            // Root completed => every node completed; complete the queue so blocked workers wake and exit.
+            _queue.CompleteAdding();
         }
 
         private ScanResult BuildResult(SizeNode root, bool cancelled)
@@ -268,7 +314,7 @@ public static class Scanner
             var errors = _errors.ToArray();
             Array.Sort(errors, static (a, b) => string.CompareOrdinal(a.Path, b.Path));
 
-            ReportProgress(null); // final snapshot: counters frozen, no current directory
+            ReportProgress(null, force: true); // final snapshot: counters frozen, no current directory
 
             return new ScanResult
             {

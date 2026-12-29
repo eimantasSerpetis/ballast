@@ -61,7 +61,12 @@ public sealed class ScanHost(
 
         recordRecent?.Invoke(path);
 
-        Task.Run(() => Run(session, live));
+        // Long-running so the scan coordinator never occupies a request-serving pool thread.
+        Task.Factory.StartNew(
+            () => Run(session, live),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
         return session;
     }
 
@@ -141,7 +146,7 @@ public sealed class ScanHost(
         ScanResult result;
         try
         {
-            var progress = new Progress<ScanProgress>(p => OnProgress(session.Id, p));
+            var progress = new SynchronousProgress(p => OnProgress(session.Id, p));
             result = runner(session.Target, progress, live.Cts.Token);
         }
         catch (Exception ex)
@@ -178,6 +183,12 @@ public sealed class ScanHost(
             errors: stats?.Errors ?? 0);
 
         onFinished?.Invoke(session);
+    }
+
+    /// <summary>Reports inline so snapshots keep report order and no pool thread hop is needed.</summary>
+    private sealed class SynchronousProgress(Action<ScanProgress> onReport) : IProgress<ScanProgress>
+    {
+        public void Report(ScanProgress value) => onReport(value);
     }
 
     private void OnProgress(string id, ScanProgress progress)

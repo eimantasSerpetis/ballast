@@ -16,7 +16,7 @@
 
 ## Core abstractions (signatures illustrative, not final)
 - `IFileSystem` / `IDirectoryEnumerator` (in Core, implemented in Platform): enumerate entries returning name, size, dates, attributes, `IsReparsePoint`. In-memory fake for unit tests.
-- `Scanner`: parallel worker pool consuming a directory queue; bounded concurrency ≈ CPU count; never follows reparse points (recorded, flagged); `CancellationToken`; `IProgress<ScanProgress>` (files/s, bytes/s, current dir); partial results: folder sizes aggregate as directories complete.
+- `Scanner`: parallel worker pool consuming a blocking directory queue (idle workers block, no spin); workers run on dedicated long-running threads so the request thread pool stays free; bounded concurrency ≈ CPU count; never follows reparse points (recorded, flagged); `CancellationToken` checked per item; `IProgress<ScanProgress>` (files/s, bytes/s, current dir) is time-throttled (~100 ms via `ScannerOptions.ProgressInterval`, decision 80) plus an always-sent final snapshot; partial results: folder sizes aggregate as directories complete.
 - `SizeTree`: node model (path, name, logical size, children, flags). Sorted/filtered views are derived on demand, never stored.
 - `IPlatformServices` (Platform): `GetDrives()`, `MoveToTrash(paths)`, `GetProtectedPaths()`, `IsProtected(path)`.
 - Rules engine: rules as data (JSON), loaded at startup; evaluates SizeTree → `Suggestion(id, ruleId, paths, totalSize, risk, explanation, evidence)`. Details in `suggestion-engine.md`.

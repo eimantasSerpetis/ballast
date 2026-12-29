@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ballast.Core.FileSystem;
 using Ballast.Core.Scanning;
 using Ballast.WebApi;
 
@@ -227,6 +229,85 @@ public sealed class ScanLifecycleHostedTests
         var sessions = await client.GetFromJsonAsync<Dtos.SessionDto[]>("/api/sessions");
         Assert.False(sessions!.Single(s => s.ScanId == ids[0]).HasTree);
         Assert.True(sessions!.Single(s => s.ScanId == lastId).HasTree);
+    }
+
+    [Fact]
+    public async Task SlowScan_ExplorerList_CancelAnd409_StayResponsive()
+    {
+        var scanFs = new FakeFs();
+        scanFs.AddDirectory(@"C:\slow");
+        scanFs.AddFile(@"C:\slow\a.bin", 10);
+        for (var i = 0; i < 1000; i++)
+        {
+            var dir = $@"C:\slow\d{i:0000}";
+            scanFs.AddDirectory(dir);
+            scanFs.AddFile($@"{dir}\f.bin", i + 1);
+        }
+
+        scanFs.AddDirectory(@"C:\slow\hold");
+        scanFs.AddFile(@"C:\slow\hold\b.bin", 20);
+        using var slowFs = new SlowFileSystem(scanFs);
+
+        using var host = new HostedBallast(runner: (path, progress, ct) =>
+            Scanner.Scan(slowFs, path, ScannerOptions.Default, progress, ct));
+        host.Fs.AddDirectory(@"C:\data");
+        host.Fs.AddFile(@"C:\data\visible.txt", 42);
+        var client = host.Client;
+
+        var start = await client.PostAsJsonAsync("/api/scan", new { path = @"C:\slow" });
+        Assert.Equal(HttpStatusCode.Accepted, start.StatusCode);
+        var scanId = (await start.Content.ReadFromJsonAsync<Dtos.StartScanResponseDto>())!.ScanId;
+        Assert.True(slowFs.HoldStarted.Wait(TimeSpan.FromSeconds(5)), "scan never reached the held directory");
+
+        var listWatch = Stopwatch.StartNew();
+        var list = await client.GetAsync("/api/explorer/list?path=" + Uri.EscapeDataString(@"C:\data"));
+        listWatch.Stop();
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        Assert.True(listWatch.Elapsed < TimeSpan.FromSeconds(1), $"explorer list took {listWatch.Elapsed}");
+
+        var busyWatch = Stopwatch.StartNew();
+        var busy = await client.PostAsJsonAsync("/api/scan", new { path = @"C:\data" });
+        busyWatch.Stop();
+        Assert.Equal(HttpStatusCode.Conflict, busy.StatusCode);
+        Assert.True(busyWatch.Elapsed < TimeSpan.FromSeconds(1), $"second start took {busyWatch.Elapsed}");
+
+        var cancelWatch = Stopwatch.StartNew();
+        var cancel = await client.PostAsync($"/api/scan/{scanId}/cancel", null);
+        cancelWatch.Stop();
+        Assert.Equal(HttpStatusCode.NoContent, cancel.StatusCode);
+        Assert.True(cancelWatch.Elapsed < TimeSpan.FromSeconds(1), $"cancel took {cancelWatch.Elapsed}");
+
+        slowFs.Release.Set();
+        await host.WaitForTerminal(scanId);
+        var sessions = await client.GetFromJsonAsync<Dtos.SessionDto[]>("/api/sessions");
+        Assert.Equal("cancelled", sessions!.Single(s => s.ScanId == scanId).Status);
+    }
+
+    private sealed class SlowFileSystem(FakeFs inner) : IFileSystem, IDisposable
+    {
+        public ManualResetEventSlim HoldStarted { get; } = new(false);
+        public ManualResetEventSlim Release { get; } = new(false);
+
+        public bool DirectoryExists(string path) => inner.DirectoryExists(path);
+
+        public bool FileExists(string path) => inner.FileExists(path);
+
+        public DirectoryReadResult ReadDirectory(string path)
+        {
+            if (string.Equals(path, @"C:\slow\hold", StringComparison.OrdinalIgnoreCase))
+            {
+                HoldStarted.Set();
+                Release.Wait(TimeSpan.FromSeconds(10));
+            }
+
+            return inner.ReadDirectory(path);
+        }
+
+        public void Dispose()
+        {
+            HoldStarted.Dispose();
+            Release.Dispose();
+        }
     }
 
     [Fact]

@@ -26,7 +26,7 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 ## Key files
 
 ### Ballast.Core
-- `Scanning/Scanner.cs` — parallel directory scanner (post-order size aggregation; reparse points flagged, never followed)
+- `Scanning/Scanner.cs` — parallel directory scanner (`ScannerOptions`: workers, progress interval; blocking worker queue + dedicated threads; post-order size aggregation; reparse points flagged, never followed)
 - `Scanning/SizeNode.cs` — tree node model (size, modified time, reparse flag)
 - `Scanning/ScanProgress.cs` — progress event model + ETA estimator
 - `Reporting/ScanReport.cs` — scan result model (schema v1, JSON-serializable)

@@ -159,6 +159,36 @@ public sealed class ScanHostTests
     }
 
     [Fact]
+    public void Snapshot_ReturnsLatestReportedValue_InOrder()
+    {
+        using var block = new ManualResetEventSlim(false);
+        var host = new ScanHost((_, progress, _) =>
+        {
+            progress.Report(new ScanProgress(1, 10, 1, 3, 0, "C:\\data\\a"));
+            progress.Report(new ScanProgress(4, 40, 2, 2, 0, "C:\\data\\b"));
+            progress.Report(new ScanProgress(9, 90, 3, 1, 1, "C:\\data\\c"));
+            block.Wait(TimeSpan.FromSeconds(5));
+            return CompletedResult("C:\\data");
+        });
+
+        var session = host.TryStart("C:\\data");
+        Assert.NotNull(session);
+        WaitUntil(() => host.GetSnapshot(session.Id).Files == 9);
+
+        var snapshot = host.GetSnapshot(session.Id);
+        Assert.Equal("running", snapshot.Status);
+        Assert.Equal(9, snapshot.Files);
+        Assert.Equal(90, snapshot.Bytes);
+        Assert.Equal(3, snapshot.DirectoriesDiscovered);
+        Assert.Equal(1, snapshot.DirectoriesPending);
+        Assert.Equal(1, snapshot.Errors);
+        Assert.Equal("C:\\data\\c", snapshot.CurrentDirectory);
+
+        block.Set();
+        WaitUntil(() => host.Get(session.Id)!.Status == ScanStatus.Completed);
+    }
+
+    [Fact]
     public void ThrowingRunner_BecomesFailedStatus_WithErrorMessage()
     {
         var finished = new List<ScanSession>();

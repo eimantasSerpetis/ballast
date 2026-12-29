@@ -49,8 +49,9 @@ dotnet test
 - Keep the cancel semantics of decision 45 (cancelled scans are partial results).
 - Throttled progress must not delay the final `Completed` event: the last report is always sent.
 ## Done notes
-- Changed:
-- Deviations from slice:
-- Run it:
-- Known issues / shortcuts:
-- Impacts later slices:
+- Changed: `Ballast.Core/Scanning/Scanner.cs` (time-throttled progress via `ScannerOptions.ProgressInterval`, default 100 ms + always-forced final snapshot; `BlockingCollection` wait queue replacing `SpinWait`; workers + host scan coordinator on `LongRunning` threads), `Ballast.WebApi/ScanHost.cs` (inline `IProgress` instead of `Progress<T>` pool posts; `LongRunning` scan runner), tests (`ScannerProgressTests`: cadence cap, result parity, idle-block cancel; `ScanHostTests`: latest snapshot; `ScanLifecycleHostedTests`: slow-scan explorer/409/cancel <1 s), docs `architecture.md` + `repo-map.md`.
+- Diagnosis measured before code changes (`BALLAST_TEST_REALPATH`-style read-only CLI `scan C:\`, 12-core host, 12 s sample): 49 progress lines on the CLI 250 ms timer, 64.9 CPU-s (~5.4 cores), counters plateaued at 1.796M files for the last ~2 s; code reading confirmed per-directory `Progress<T>` pool posts + `SpinWait` idle burn. Post-change sample: 69.9 CPU-s (~5.8 cores, I/O noise), readout live every tick; scanner now emits <=10 reports/s + final (unit cadence test: <= elapsed/1ms+3 vs 2001 per-directory potential).
+- Deviations from slice: none material. Additionally removed the `Progress<T>` thread-pool hop in `ScanHost` (inline progress, preserves report order) and ran the scan coordinator itself on a long-running thread; worker count unchanged at `Environment.ProcessorCount` (measurement showed no reason to lower it). Fixture parity: CLI `scan --out` on `%TEMP%\BallastQA-20261229-115243` compared against commit 470d690 — byte-identical JSON except `generatedUtc` (64 files, 13 dirs, 1 reparse, 1 error).
+- Run it: `cd web; npm run build; cd ..; dotnet run --project Ballast.Desktop -- --web` → scan `C:\`, progress moves, Cancel within seconds settles promptly with a cancelled History row, second tab lists folders during scan and gets the 409 message. `dotnet test` → Core 183, WebApi 144, Desktop 8, Integration 4 passed / 6 skipped; 0 warnings.
+- Known issues / shortcuts: GUI re-walk of C3/F2/F3/K4 on the owner's NVMe `C:\` not performed here (agent only ran the read-only CLI sample on this host); automation covers cadence/cancel/host unpredictability with fakes. Real-drive CPU sample is noisy because the fixture temp tree dominates scanning.
+- Impacts later slices: `ScannerOptions.ProgressInterval` is a new public knob (default 100 ms; tests may shrink); Scanner worker loop is queue-blocking + dedicated threads, so no pool threads are consumed by scan work; `ScanHost` reports progress inline and no longer uses `Progress<T>`; progress DTO and SSE 250 ms polling unchanged.
