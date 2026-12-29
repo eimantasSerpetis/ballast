@@ -19,6 +19,7 @@ Parked ideas, not scheduled. Promote into `scope.md` (MVP or Later) when accepte
 - Custom titlebar for Ballast.Desktop (chromeless Photino window, HTML/CSS titlebar, min/max/close via WebMessage): blocked — Photino.NET 4.0.16 has no drag-region API (verified 2026-12-29, decision 70), so a frameless window is undraggable without a Win32 WM_NCLBUTTONDOWN hack. Revisit if Photino ships drag support
 - Per-rule filters on the Suggestions tab (rejected in decision 73 — too many controls; per-column filters shipped in slice 31)
 - More built-in suggestion rules (owner-requested 2026-12-29, decision 71): candidate post-release slice — new rules in the ruleset JSON + tests; UI needs nothing new
+- Hide the console window in desktop window mode (owner question 2026-12-31): `Ballast.Desktop` is currently a console-subsystem exe, so Windows shows a console alongside the Photino window. Small change (`<OutputType>WinExe</OutputType>`) removes it for double-click/window mode, but `--web` (prints URL, Ctrl+C to stop) and startup errors lose their console — would need runtime `AllocConsole`/`AttachConsole` for `--web`, browser auto-open, or a tray/stop mechanism; `--smoke-scan` still works by exit code without a console
 
 ## QA gate findings — triaged 2026-12-29 (decisions 79–82)
 
