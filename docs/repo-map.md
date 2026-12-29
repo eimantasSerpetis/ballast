@@ -74,27 +74,28 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 - `ResultsService.cs` — slice-22 results queries over a retained tree: stats (totals + extension-category distribution + top extensions), largest top-N (Core `LargestQuery`, cap 1000), bounded filter rows (Core `NodeFilter` semantics + maxSize/after/before), suggestions (Core `RuleEngine` with host protected paths); result/suggestion rows carry protected flags
 
 ### Ballast.Desktop
-- `Program.cs` — `Entry.Main`: parses args (DesktopOptions), dispatches window / `--web` / `--smoke-scan`; window mode runs the server in the background and a Photino window on the main thread
+- `Program.cs` — `Entry.Main`: parses args (DesktopOptions), dispatches window / `--web` / `--smoke-scan`; window mode runs the server in the background and a Photino window on the main thread (MinSize 560×400)
 - `DesktopOptions.cs` — arg parsing (default window, `--web`, `--smoke-scan <dir>`, usage errors)
 - `UiAssets.cs` — resolves the embedded React bundle (`EmbeddedFileProvider` over `web/dist` resources) or null when not embedded
 - `SmokeScan.cs` — headless smoke: boots the host, verifies the served UI + confirm token, scans a directory through the API, exits 0 on completion
 
 ### web/
 - `src/App.tsx` — cutover shell: sidebar + main view (explorer/results/queue) + bottom bar; one SSE stream for the active scan; history reopen-or-rescan matching against /api/sessions; owns the live queue badge count
-- `src/tokens.css` — design tokens (decision 58): threshold/risk/category colors, spacing, type scale, radii; one theme
-- `src/Sidebar.tsx` — persistent sidebar: drives with threshold bars, quick targets, recents, history rows, queue entry with live count badge; icon rail below ~720px
+- `src/tokens.css` — design tokens (decisions 58/66): light + dark palettes (surfaces, elevation, threshold/risk/category colors), spacing, type scale, radii, motion; no theme API
+- `src/Sidebar.tsx` — persistent sidebar: drives with threshold bars, quick targets, recents, history rows, sidebar-footer theme toggle (localStorage, no-flash inline script in `index.html`) + queue entry with live count badge; icon rail below ~720px
 - `src/ExplorerView.tsx` — breadcrumb + quick stats + windowed rows (folders first, name-sorted); locked stub rows with expandable note, reparse glyph; stale-fetch abort on navigation
 - `src/BottomBar.tsx` — [Scan this folder]↔[Cancel] + inline progress (determinate % for drive roots only — decision 45), counters, skipped badge
 - `src/ResultsView.tsx` — post-scan results: summary + working tab strip (Tree / Stats / Filters / Suggestions), tab state client-side
 - `src/StatsTab.tsx` — totals row, extension-category bars with category color dots, largest top-N selector (25–1000, files/folders) with per-row [+] / risk badge (slice 23)
 - `src/FiltersTab.tsx` — extension chips (from stats topExtensions), size range (MB), modified range (dates) → bounded result rows with per-row [+] / risk badge (slice 23)
-- `src/SuggestionsTab.tsx` — suggestions grouped by rule with risk badges, rendered explanation, group totals; per-item checkboxes (unchecked by default, decision 12) + [Add checked] per group queues with the rule's risk (slice 23)
+- `src/SuggestionsTab.tsx` — suggestions split into Safe/Review/Risky sections (section header: badge + item/byte totals); each rule group header (badge, count, total, [Add checked]) sits above explanation/items; groups + items sorted by bytes desc client-side; per-item checkboxes (unchecked by default, decision 12) + [Add checked] queues with the rule's risk (slices 23, 29)
 - `src/QueueView.tsx` — queue page: cross-scan entries with path/size/risk badge/source scan/missing badge, per-item [Delete] and [Delete all…] behind the server-dry-run confirmation dialog (risk-summary totals, permanent gate with checkbox, missing report), dry-run review panel, per-item results (recycled/permanent/failed/missing), [Undo last batch], [Open log]; per-item [Remove], [Clear all] (slice 23)
 - `src/QueueBits.tsx` — shared queue UI: RiskBadge, ProtectedLock (lock glyph for protected rows), AddToQueueButton (flash feedback + badge refresh), toQueueItem helper (manual rows queue as review risk)
 - `src/TreeView.tsx` — lazy expand via /api/tree/children, breadcrumb navigation, simple scroll windowing (re-scoped to a results-tab body); per-row [+] / risk badge (slice 23)
 - `src/icons.tsx` — inline SVG icons (no icon package)
 - `src/api.ts` — typed fetch helpers + DTO interfaces + formatters (incl. explorer/sessions clients; slice-24 destructive calls send the `X-Ballast-Confirm` header from the injected token + `confirmed=true`)
-- `src/index.css` — plain CSS shell layout + component styling (imports tokens.css; no component library)
+- `src/index.css` — plain CSS shell layout + component styling (imports tokens.css; no component library); modernized states/transitions + narrow-window (560×400) rules (slice 29)
+- `index.html` — Vite entry; inline pre-paint theme script reads `localStorage['ballast-theme']`
 
 ## Tests
 
@@ -135,5 +136,5 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 ## Current state
 
 - Done: slices 00–10, 13–15, 19–27 (25: `Ballast.App` + App.Tests removed — Avalonia retired; the queue-flow coverage lives in WebApi.Tests since slice 24).
-- Next: slice 28 (v0.2.0 release). Slice 11 (MFT scan) follows the release.
+- Next (order per decision 65): 29 (dark theme + modernization) → 30 (QA gate: coder tests + owner checklist) → 28 (release v0.2.0). Slice 11 (MFT, resliced React-era) is parked until after the release.
 - Per-slice delivery details live in the slice files' Done notes — not here. Commands live in `AGENTS.md` — not here.

@@ -314,7 +314,7 @@ export default function QueueView(props: { onChanged: () => void }) {
               Freed {formatBytes(results.freedBytes)}.
             </p>
           )}
-          <div className="result-table">
+          <div className="result-table results-table">
             <div className="result-head">
               <span className="col-name">Path</span>
               <span className="col-size">Size</span>

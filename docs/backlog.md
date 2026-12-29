@@ -13,7 +13,8 @@ Parked ideas, not scheduled. Promote into `scope.md` (MVP or Later) when accepte
 - AppData/Temp as home-screen quick scan targets (rejected in decision 47 — suggestion-engine territory; revisit if owners ask)
 - Icon library/font package (rejected in decision 48 — inline vector icons suffice; revisit if the inline set grows unmaintainable)
 - README screenshots / release-note images (candidate for slice 28)
-- Dark mode (CSS-variable token foundation from slice 21 makes it a token swap)
 - Explorer "show hidden/system files" toggle
 - Treemap port to the React UI (Core layout math stays tested and unused until then; decision 58 defers it)
 - Auto-open the browser in `--web` mode (decision 51 cutover polish; slice 27 keeps it manual for now)
+- Custom titlebar for Ballast.Desktop (chromeless Photino window, HTML/CSS titlebar, min/max/close via WebMessage): blocked — Photino.NET 4.0.16 has no drag-region API (verified 2026-12-29, decision 70), so a frameless window is undraggable without a Win32 WM_NCLBUTTONDOWN hack. Revisit if Photino ships drag support
+- More built-in suggestion rules (owner-requested 2026-12-29, decision 71): candidate post-release slice — new rules in the ruleset JSON + tests; UI needs nothing new

@@ -55,6 +55,8 @@ internal static class Entry
             var win = new PhotinoWindow()
                 .SetTitle("Ballast")
                 .SetSize(1200, 800)
+                // Matches the web shell minimum (decision 49; slice 29).
+                .SetMinSize(560, 400)
                 .SetUseOsDefaultLocation(false);
             win.Center();
             win.Load(new Uri($"http://127.0.0.1:{Program.Port}/"));

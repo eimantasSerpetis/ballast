@@ -125,8 +125,10 @@ export default function StatsTab(props: { scanId: string; onQueued: () => void }
         <div className="result-table">
           <div className="result-head">
             <span className="col-name">Name</span>
+            <span className="col-risk">Risk</span>
             <span className="col-size">Size</span>
             <span className="col-mod">Modified</span>
+            <span className="col-action" aria-label="Actions" />
           </div>
           {largest.rows.map((r) => (
             <div key={r.path} className={`result-row ${r.isDirectory ? 'dir' : 'file'}`} title={r.path}>

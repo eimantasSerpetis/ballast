@@ -3,24 +3,27 @@ Effort: medium (workflow rework + owner verification gate; replaces cancelled sl
 ## Goal
 Ship the React-cutover app as v0.2.0 through the tag-triggered release workflow, behind an explicit owner verification gate.
 ## Depends on
-Slices 20–27 all done (26 ships nothing on a NO-GO verdict, but its decision must be recorded first).
+Slices 20–27 and 29–30 all done (order per decision 65; 26 shipped nothing on its NO-GO verdict — decision 63 records it).
 ## Scope (in)
-- Owner verification gate (before tagging): the owner walks the published win-x64 build against the `docs/ui-design.md` checklist — scan, results tabs, queue, delete-all with confirmation, undo, history, `--web` mode. Fix session for what's broken (small fixes in this slice; larger ones become new slices before the tag).
+- Owner verification gate (before tagging): the owner walks the published win-x64 build against the `docs/qa-checklist.md` (written in slice 30) — scan, results tabs, queue, delete-all with confirmation, undo, history, `--web` mode, both themes. Fix session for what's broken (small fixes in this slice; larger ones become new slices before the tag).
 - `.github/workflows/release.yml` rebuild:
   - Build web UI (`npm ci && npm run build`) → publish `Ballast.Desktop` (win-x64 single-file, self-contained, untrimmed) → smoke-test the publish output via `--smoke-scan` → zip → GitHub release with auto notes.
   - Other RIDs: compile-only where the host builds (record which), same policy as the old workflow.
-- README refresh: run instructions (exe / `--web`), requirements (WebView2/Evergreen note if the spike chose WebView2), screenshot candidate parked in backlog.
+- `CHANGELOG.md` (decision 68): hand-written, user-facing v0.2.0 section summarizing the React cutover era (slices 19–30) — what the app does now, safety model, how to get it. Not a commit log.
+- README refresh (decision 68): run instructions (exe / `--web`), requirements (WebView2 Evergreen runtime — confirmed in slice 27), a roadmap section (near-term: MFT fast scan, treemap React port, duplicate finder; later: see `docs/scope.md`). Screenshot candidate stays parked in backlog.
 - Tag `v0.2.0` once the gate passes; watch the workflow to a green release.
 ## Out of scope
 New features; anything failing the walkthrough becomes a slice before this one, not inside it; auto-update.
 ## Tasks (ordered, concrete)
 1. Rework `release.yml` for the desktop-shell build path.
 2. Local dry run: publish + smoke locally, verify zip contents.
-3. Owner verification gate; fix round.
-4. README refresh; tag `v0.2.0`; watch the release run.
+3. Owner verification gate (qa-checklist on the published exe); fix round.
+4. Write `CHANGELOG.md`; refresh README (instructions + roadmap).
+5. Tag `v0.2.0`; watch the release run.
 ## Acceptance criteria (testable)
 - Pushing `v0.2.0` produces a green run: win-x64 zip attached to a GitHub release, smoke test passed, auto notes generated.
-- The downloaded exe passes the owner's `docs/ui-design.md` walkthrough.
+- The downloaded exe passes the owner's `docs/qa-checklist.md` walkthrough.
+- `CHANGELOG.md` carries a complete v0.2.0 section; README run instructions verified against the released exe; roadmap section present.
 ## Tests required
 Existing suites; smoke test in the workflow; manual owner gate.
 ## How to run / test it (exact commands, what the owner should see)
@@ -32,6 +35,7 @@ dotnet publish Ballast.Desktop -c Release -r win-x64    # the artifact the workf
 ## Risks / notes
 - If the release workflow was made inert in slice 25, this slice re-enables and rebuilds it — don't resurrect the Ballast.App job.
 - Check the release asset size (self-contained ASP.NET host is bigger than the old Avalonia exe; that's accepted — decision 8 fallback stands).
+- Published output carries inert sidecar files (`.pdb`, `deps.json`, `web.config` — slice 27 note); default: zip the exe plus anything the smoke test proves required, not the dead weight.
 ## Done notes (left empty; the coding agent fills this in using the format in AGENTS.md)
 - Changed:
 - Deviations from slice:

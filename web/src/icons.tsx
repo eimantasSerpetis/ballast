@@ -55,6 +55,22 @@ export function QueueIcon() {
   );
 }
 
+export function SunIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M8 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm0 1.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm-.75-5h1.5v2h-1.5v-2Zm0 12h1.5v2h-1.5v-2ZM1 7.25h2v1.5H1v-1.5Zm12 0h2v1.5h-2v-1.5ZM3.05 2.7l1.06-1.06 1.42 1.42-1.06 1.06L3.05 2.7Zm7.42 7.42 1.06-1.06 1.42 1.42-1.06 1.06-1.42-1.42Zm1.42-9.54 1.06 1.06-1.42 1.42-1.06-1.06 1.42-1.42Zm-8.84 8.84 1.06 1.06-1.42 1.42-1.06-1.06 1.42-1.42Z" />
+    </svg>
+  );
+}
+
+export function MoonIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M9.5 1.5a6.5 6.5 0 1 0 5 10.4A5.6 5.6 0 0 1 9.5 1.5Zm-1 1.5a7 7 0 0 0 5 9.3A6.6 6.6 0 0 1 8.5 3Z" />
+    </svg>
+  );
+}
+
 export function HistoryIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

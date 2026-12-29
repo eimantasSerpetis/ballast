@@ -1,5 +1,50 @@
+import { useEffect, useState } from 'react';
 import { formatBytes, formatCount, formatRelative, samePath, type HistoryEntryDto, type TargetsDto } from './api';
-import { DriveIcon, HistoryIcon, QueueIcon } from './icons';
+import { DriveIcon, HistoryIcon, MoonIcon, QueueIcon, SunIcon } from './icons';
+
+/** Theme choice (decision 66): follow prefers-color-scheme until the user pins one. */
+type Theme = 'light' | 'dark';
+const THEME_KEY = 'ballast-theme';
+
+function effectiveTheme(): Theme {
+  const pinned = document.documentElement.dataset.theme;
+  if (pinned === 'light' || pinned === 'dark') return pinned;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+function ThemeToggle() {
+  const [theme, setTheme] = useState<Theme>(effectiveTheme);
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => {
+      if (document.documentElement.dataset.theme === undefined) setTheme(media.matches ? 'dark' : 'light');
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  const toggle = () => {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      /* private mode: the choice still applies for this session */
+    }
+    setTheme(next);
+  };
+
+  const label = theme === 'dark' ? 'Light theme' : 'Dark theme';
+  return (
+    <button className="theme-toggle" onClick={toggle} title={label} aria-label={`Switch to ${label.toLowerCase()}`}>
+      <span className="theme-glyph" aria-hidden="true">
+        {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+      </span>
+      <span className="theme-label">{label}</span>
+    </button>
+  );
+}
 
 /**
  * Persistent sidebar (docs/ui-design.md, decision 58): drives with threshold-colored
@@ -106,6 +151,7 @@ export default function Sidebar(props: {
       </section>
 
       <div className="queue-pin">
+        <ThemeToggle />
         <button className="queue-entry" onClick={onOpenQueue}>
           <span className="rail-glyph" aria-hidden="true">
             <QueueIcon />

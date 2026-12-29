@@ -57,7 +57,7 @@
 - **Tree tab**: lazy one-level expand (windowed list, scanId-scoped) — columns name, size, % of parent, items, modified; extension-category color dot; breadcrumb drill.
 - **Stats tab**: totals + extension distribution bars; **top-N lists** of largest files and largest folders, N user-selectable (25/50/100/250/500/1000). Server-side queries over the retained tree (Core `LargestQuery`), never whole-tree dumps to the client.
 - **Filters tab**: extension multi-select, size range, modified range → server-side query (Core `NodeFilter` semantics, consistent with the CLI); result rows with add-to-queue.
-- **Suggestions tab**: grouped by rule; risk badges safe=green / review=amber / risky=red + inline warnings; group totals + per-item "why" lines; everything unchecked by default (decision 12).
+- **Suggestions tab**: three risk sections (Safe / Review / Risky), each holding its rules' groups; group header at the top (badge, item count, total bytes, [Add checked]) with explanation and items below; groups sorted by total bytes desc, items by bytes desc; risk badges safe=green / review=amber / risky=red + inline warnings; per-item "why" lines; everything unchecked by default (decision 12).
 - **Every queueable row** (tree, top lists, filters, suggestions) shows its risk level and [+] (add to queue); protected paths show a lock glyph and cannot be queued.
 
 ## Queue page (sidebar entry)
@@ -76,12 +76,17 @@
 - History entry without retained results: rescan prompt.
 
 ## Visual style
-- Fluent-inspired tokens via CSS custom properties (tokens.css): threshold colors, risk colors, category colors, spacing, type scale (Segoe UI stack), radii. One polished theme now; dark mode is a token swap later.
-- Color carries data (decision 48 principles): usage thresholds, risk badges, extension categories. Text labels always accompany color.
+- Fluent-inspired tokens via CSS custom properties (tokens.css): light + dark palettes (surfaces, elevation/dialog shadows, overlay), threshold colors, risk colors, category colors, spacing scale, type scale (Segoe UI stack), 6/10/14px radii, pill, motion durations. No hardcoded colors outside tokens.css.
+- Modernization pass (slice 29): consistent radii/borders/subtle elevation on cards and tables, hover/focus-visible/active/disabled states on every interactive element, modest CSS transitions (theme switch, hover, view/dialog enter; disabled under `prefers-reduced-motion`). Layout flow unchanged.
+- Color carries data (decision 48 principles): usage thresholds, risk badges, extension categories — each has a light and a dark variant; text labels always accompany color.
 - Inline SVG icons, no icon packages. Data-first compact rows; human size units with exact-byte tooltips.
+- Narrow-window rules (down to 560×400, icon rail below 720px): tables drop the optional modified/source-scan columns, log rows collapse to one column, dialogs scroll inside the viewport; no clipped or overlapping text.
 
 ## Accessibility
 - Keyboard navigation + visible focus everywhere, labeled controls, contrast-checked theme. Tree tab remains the text equivalent of the (future) treemap.
 
+## Themes
+Light + dark palettes as tokens in tokens.css (decision 66): default follows `prefers-color-scheme`; a sidebar-footer toggle pins light/dark, persists in `localStorage`, and an inline `<head>` script applies it before first paint (no light flash in dark mode; works in both webview and `--web` modes). Both palettes are contrast-checked (WCAG AA body text) and carry dark variants for threshold/risk/category colors. The desktop window minimum is 560×400 (matches decision 49).
+
 ## Out of scope for the cutover
-Treemap (Core layout math is kept and tested; React port is a later slice), AI verification (post-MVP), dark mode, localization.
+Treemap (Core layout math is kept and tested; React port is a later slice), AI verification (post-MVP), localization.

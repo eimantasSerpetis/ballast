@@ -1,0 +1,52 @@
+# Slice 30: QA gate — coder test round + owner checklist
+Effort: high (edge cases around the delete chain and scan lifecycle; ends in an owner walkthrough that gates the release)
+## Goal
+Harden the app before v0.2.0 with two legs: (a) the coder deepens automated coverage on weak spots and edge cases, fixing what falls out; (b) the owner gets a clearly defined, checkable manual QA plan (`docs/qa-checklist.md`) and walks it item by item.
+## Depends on
+Slice 29 (test against the final look). Order per decision 65: this slice immediately precedes release slice 28.
+## Scope (in)
+### Coder leg — automated
+- Hosted end-to-end flows (`Microsoft.AspNetCore.Mvc.Testing`, slice-24 pattern): scan → tree/stats/filters/suggestions → queue add → dry-run → guarded delete (trash mode) → undo → log tail, on the fake filesystem.
+- Adversarial / edge-case coverage where it's thin:
+  - Paths: unicode, very long paths, names with trailing dots/spaces (Windows quirks), reserved device names.
+  - Scan lifecycle: cancel mid-scan then rescan same target; SSE disconnect mid-scan; 409 while running; three-session retention eviction during active queries.
+  - Explorer: nonexistent path, drive root, empty folder, access-denied stubs mixed with normal rows.
+  - Queue: persistence corrupt-file tolerance, dedupe of case-variant duplicates, protected rejection, missing-at-delete-time reporting, quota permanent-gate, undo-after-restart semantics (decision 62 — must surface honestly in the UI).
+  - Confirm guard: regressions on all destructive routes (header + payload + no-CORS).
+- Fix what these tests expose (small fixes in-slice; big ones become pre-release slices — decision 67).
+### Owner leg — manual
+- `docs/qa-checklist.md`: numbered checkbox items grouped by area (install/publish, window mode, `--web` mode, home/sidebar, explorer, scan + progress + cancel, results tabs, suggestions→queue, queue delete flows + confirmation + undo, history, error states, responsive widths, light+dark themes). Each item: exact steps + expected result.
+- Owner walks the checklist on the local build (`dotnet run --project Ballast.Desktop`) **and** on the published exe; records pass/fail.
+- Fix round for the failures the owner finds (same rule: small now, slice if big).
+## Out of scope
+New features, perf work beyond what a test exposes, CI changes beyond adding the new tests to the normal run, load/stress testing, linux/macOS verification.
+## Tasks (ordered, concrete)
+1. End-to-end hosted flow tests (happy path through the safety chain).
+2. Adversarial/edge-case tests per the list above; triage failures into fix-now vs. slice.
+3. Fix round; keep suites green and warning-free.
+4. Write `docs/qa-checklist.md`; sanity-walk it once on the local build so every item is executable as written.
+5. Owner walks the checklist (local build + published exe); coder fixes what falls out; re-walk failed items only.
+6. Docs: decisions/repo-map if structure changed; Done notes.
+## Acceptance criteria (testable)
+- All new tests green in CI; `dotnet test` clean with zero warnings.
+- `docs/qa-checklist.md` exists and every item is independently executable (no ambiguity the owner has to guess through).
+- Owner has walked the full checklist with no open blockers on the published exe.
+## Tests required
+The new ones (e2e + edge cases). Owner manual gate is the release condition.
+## How to run / test it (exact commands, what the owner should see)
+```powershell
+dotnet test
+cd web; npm run build; cd ..
+dotnet publish Ballast.Desktop -c Release -r win-x64   # owner gate target
+# owner: open docs/qa-checklist.md, check items off one by one on the published exe
+```
+## Risks / notes
+- Edge-case "fixes" can balloon: triage strictly — correctness/safety bugs fix now; cosmetics and nice-to-haves go to the backlog.
+- The checklist is a release artifact: write it so a future owner can re-run it for v0.3.0 (no slice-specific wording).
+- Do not weaken the safety chain to make a test pass; if a §6 rule blocks a scenario, that's a finding, not a bug.
+## Done notes (left empty; the coding agent fills this in using the format in AGENTS.md)
+- Changed:
+- Deviations from slice:
+- Run it:
+- Known issues / shortcuts:
+- Impacts later slices:
