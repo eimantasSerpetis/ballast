@@ -3,7 +3,7 @@ Effort: high (edge cases around the delete chain and scan lifecycle; ends in an 
 ## Goal
 Harden the app before v0.2.0 with two legs: (a) the coder deepens automated coverage on weak spots and edge cases, fixing what falls out; (b) the owner gets a clearly defined, checkable manual QA plan (`docs/qa-checklist.md`) and walks it item by item.
 ## Depends on
-Slice 29 (test against the final look). Order per decision 65: this slice immediately precedes release slice 28.
+Slices 29, 31 and 32 (test against the final Suggestions UI and the Explorer context menu). Order per decision 77: 31 → 32 → this slice → release 28.
 ## Scope (in)
 ### Coder leg — automated
 - Hosted end-to-end flows (`Microsoft.AspNetCore.Mvc.Testing`, slice-24 pattern): scan → tree/stats/filters/suggestions → queue add → dry-run → guarded delete (trash mode) → undo → log tail, on the fake filesystem.
@@ -15,7 +15,10 @@ Slice 29 (test against the final look). Order per decision 65: this slice immedi
   - Confirm guard: regressions on all destructive routes (header + payload + no-CORS).
 - Fix what these tests expose (small fixes in-slice; big ones become pre-release slices — decision 67).
 ### Owner leg — manual
-- `docs/qa-checklist.md`: numbered checkbox items grouped by area (install/publish, window mode, `--web` mode, home/sidebar, explorer, scan + progress + cancel, results tabs, suggestions→queue, queue delete flows + confirmation + undo, history, error states, responsive widths, light+dark themes). Each item: exact steps + expected result.
+- Suggestion items follow decisions 72–74: three risk columns side by side at ≥1100px and stacked at 560×400; a rule with >50 matches shows folder rows (10 largest + a "… more" row); expanding a folder shows one level; the size filter works in both scopes (matched files / folder total); checking a folder row and pressing [Add checked] queues the matched files only (the folder itself is never queued).
+- Explorer menu items (decision 76): right-click / Menu key / ⋯ button on a row in Tree, Stats, Filters, Suggestions and Queue opens the menu; Open/Show in File Explorer works for folders and files in window and `--web` modes; a missing path shows a message.
+- `docs/qa-checklist.md`: numbered checkbox items grouped by area (install/publish, window mode, `--web` mode, home/sidebar, explorer, scan + progress + cancel, results tabs, suggestions (columns, folder rows, filters, group → queue), Explorer context menu, queue delete flows + confirmation + undo, history, error states, responsive widths, light+dark themes). Each item: exact steps + expected result.
+- The checklist also covers the owner checks left open in the slice 29 Done notes: both-theme contrast sweep, theme persistence across reload/window restart, no-flash first paint, 560×400 window clamp, and the theme toggle with a long list displayed (slice 31 measures it; the owner confirms it).
 - Owner walks the checklist on the local build (`dotnet run --project Ballast.Desktop`) **and** on the published exe; records pass/fail.
 - Fix round for the failures the owner finds (same rule: small now, slice if big).
 ## Out of scope
