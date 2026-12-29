@@ -41,9 +41,9 @@ dotnet run --project Ballast.Desktop
 ## Risks / notes
 - Process launch with a user-controlled path: pass it as an argument, never through `cmd`/shell string interpolation; a path like `C:\x" & calc.exe` must stay one argument.
 - Explorer may reuse an existing window — accepted OS behavior.
-## Done notes (left empty; the coding agent fills this in using the format in AGENTS.md)
-- Changed:
-- Deviations from slice:
-- Run it:
-- Known issues / shortcuts:
-- Impacts later slices:
+## Done notes
+- Changed: `Ballast.Core/Platform/IPlatformServices.cs` (`RevealInShell`); `Ballast.Platform/PlatformServices.cs` (explorer.exe `/select,<path>` via `ProcessStartInfo.ArgumentList` for files, folder path for folders, `open -R` on macOS, `xdg-open` parent folder on Linux; false instead of throwing); `Ballast.WebApi/ShellService.cs` + `Dtos.RevealRequest` + `Program.cs` (`POST /api/shell/reveal` → 204/400/404/502, JSON-only binding, no confirm header); `Ballast.Cli/Program.cs` (`ballast reveal <path>`); `web/src/ContextMenu.tsx` + `web/src/Toast.tsx` (shared row menu, keyboard + ⋯ trigger, open/show in Explorer + copy path, inline toast); wired on Tree, Stats, Filters, Suggestions (folder + file rows) and Queue rows; `web/src/api.ts` (`api.reveal`), `web/src/App.tsx` (`ToastHost`), `web/src/index.css` (context menu, toast, row ⋯ button, action column widths); tests `tests/Ballast.WebApi.Tests/ShellApiTests.cs`; docs `decisions.md` (#78), `repo-map.md`.
+- Deviations from slice: none material. Reveal mechanism = explorer.exe via ArgumentList (decision 78); spike check done with `ballast reveal` on a self-created temp file with spaces in the path (exit 0; relative and missing paths exit 1).
+- Run it: `cd web; npm run build; cd ..; dotnet run --project Ballast.Desktop` (or `-- --web`) → scan a folder → right-click / Menu key / ⋯ on any Tree, Stats, Filters, Suggestions or Queue row → Open/Show in File Explorer or Copy path. CLI check: `dotnet run --project Ballast.Cli -- reveal <path>`. `dotnet test` → 178 Core + 99 WebApi (incl. 11 new ShellApiTests) + 8 Desktop + 4 integration passed, 6 integration skipped, 0 warnings; `dotnet build` clean.
+- Known issues / shortcuts: owner walkthrough (window mode + `--web`, both themes, 560×400 and ≥1100px widths) not run from the coding session; UI verified by `npm run build` (tsc + vite) and code review only. `explorer.exe` reuse of an existing window is accepted OS behavior. Non-Windows reveal paths are best-effort (decision 2), not exercised.
+- Impacts later slices: slice 30 QA checklist should cover the context menu on all five views (mouse right-click, Menu key / Shift+F10, row ⋯), file-vs-folder label/behavior, Copy path, and the toast on failure. New API surface: `POST /api/shell/reveal` (non-destructive, no confirm header).

@@ -12,6 +12,7 @@ import {
   type SuggestionSummaryGroupDto,
 } from './api';
 import { ProtectedLock, RiskBadge } from './QueueBits';
+import { ContextMenu, revealItems, useContextMenu } from './ContextMenu';
 import { ChevronIcon } from './icons';
 import { useWindowedRows } from './useWindowedRows';
 
@@ -301,6 +302,7 @@ function RuleCard(props: {
   onQueued: () => void;
 }) {
   const { group, scanId, rootPath, view, minBytes, scope, onShown, onQueued } = props;
+  const { menu, close, rowProps, triggerProps } = useContextMenu();
   const isFolderRule = group.layout === 'folders';
   const [levels, setLevels] = useState<Record<string, LevelState>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -562,6 +564,8 @@ function RuleCard(props: {
                     checked={selected[item.row.path] !== undefined}
                     onToggleExpand={() => toggleExpand(item.row)}
                     onToggleCheck={() => toggleCheck(item.row, item.rowKind)}
+                    menuRowProps={rowProps(revealItems(item.row.path, item.row.isDirectory))}
+                    menuTriggerProps={triggerProps(revealItems(item.row.path, item.row.isDirectory))}
                   />
                 );
               })}
@@ -569,6 +573,7 @@ function RuleCard(props: {
           </div>
         )}
       </div>
+      <ContextMenu menu={menu} onClose={close} />
     </section>
   );
 }
@@ -582,8 +587,24 @@ function SuggestionRowView(props: {
   checked: boolean;
   onToggleExpand: () => void;
   onToggleCheck: () => void;
+  menuRowProps: React.HTMLAttributes<HTMLDivElement>;
+  menuTriggerProps: {
+    onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+    'aria-haspopup': 'menu';
+  };
 }) {
-  const { row, rowKind, depth, rootPath, expanded, checked, onToggleExpand, onToggleCheck } = props;
+  const {
+    row,
+    rowKind,
+    depth,
+    rootPath,
+    expanded,
+    checked,
+    onToggleExpand,
+    onToggleCheck,
+    menuRowProps,
+    menuTriggerProps,
+  } = props;
   const isFolder = row.isDirectory;
   const canExpand = rowKind === 'folder' && isFolder;
   const relative = relativePath(rootPath, row.path);
@@ -593,6 +614,8 @@ function SuggestionRowView(props: {
       className={`suggestion-row ${isFolder ? 'folder' : 'file'}`}
       style={{ height: CARD_ROW_H, paddingLeft: 8 + depth * 16 }}
       title={row.path}
+      tabIndex={0}
+      {...menuRowProps}
     >
       {canExpand ? (
         <button
@@ -642,6 +665,15 @@ function SuggestionRowView(props: {
           </span>
         </>
       )}
+      <button
+        type="button"
+        className="row-menu-btn"
+        aria-label={`Actions for ${row.name}`}
+        title="Actions"
+        {...menuTriggerProps}
+      >
+        ⋯
+      </button>
     </div>
   );
 }

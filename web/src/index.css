@@ -567,7 +567,7 @@ input, select {
 }
 .result-head, .result-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 62px 90px 110px 34px;
+  grid-template-columns: minmax(0, 1fr) 62px 90px 110px 58px;
   gap: var(--sp-2);
   padding: 5px var(--sp-2);
   align-items: center;
@@ -690,7 +690,7 @@ button.primary { border-radius: var(--radius-sm); padding: 6px 14px; font-size: 
 
 /* Queue page table: path, risk, size, source scan, added, actions. */
 .queue-table .result-head, .queue-table .result-row {
-  grid-template-columns: minmax(0, 1fr) 62px 90px 90px 90px 76px;
+  grid-template-columns: minmax(0, 1fr) 62px 90px 90px 90px 100px;
 }
 /* Delete/undo results table: path, size, status, detail. */
 .results-table .result-head, .results-table .result-row {
@@ -859,13 +859,62 @@ button.add-checked { width: auto; min-width: 0; height: 26px; padding: 0 var(--s
 /* Try content-visibility on dense result rows (windowing stays the real fix). */
 .result-row { content-visibility: auto; contain-intrinsic-size: auto 32px; box-sizing: border-box; }
 
+/* ---------- Slice 32: row context menu, row ⋯ button, inline toast ---------- */
+
+.row-menu-btn {
+  width: 22px; height: 22px; min-width: 22px; padding: 0;
+  border: none; border-radius: var(--radius-sm);
+  background: transparent; color: var(--fg-muted);
+  cursor: pointer; line-height: 1; font-size: var(--text-sm);
+  opacity: 0; transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.row:hover .row-menu-btn,
+.row:focus-within .row-menu-btn,
+.result-row:hover .row-menu-btn,
+.result-row:focus-within .row-menu-btn,
+.suggestion-row:hover .row-menu-btn,
+.suggestion-row:focus-within .row-menu-btn,
+.row-menu-btn:focus-visible { opacity: 1; }
+.row-menu-btn:hover { background: var(--card-hover); color: var(--fg); }
+@media (hover: none) {
+  .row-menu-btn { opacity: 1; }
+}
+
+.context-menu {
+  position: fixed; z-index: 60;
+  display: flex; flex-direction: column;
+  padding: 4px;
+  background: var(--card); color: var(--fg);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+}
+.context-menu-item {
+  display: block; width: 100%; text-align: left;
+  height: 30px; padding: 0 var(--sp-2);
+  border: none; border-radius: var(--radius-sm);
+  background: transparent; color: inherit;
+  font-size: var(--text-sm); cursor: pointer; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.context-menu-item:hover, .context-menu-item:focus-visible { background: var(--accent-soft); color: var(--accent-text); outline: none; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%);
+  z-index: 70;
+  padding: 8px var(--sp-4);
+  background: var(--fg); color: var(--bg);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-sm); max-width: 80vw;
+}
+
 /* ---------- Narrow window (min 560×400): tighten tables, never clip ---------- */
 
 @media (max-width: 719px) {
-  .result-head, .result-row { grid-template-columns: minmax(0, 1fr) 58px 72px 34px; }
+  .result-head, .result-row { grid-template-columns: minmax(0, 1fr) 58px 72px 58px; }
   .result-head .col-mod, .result-row .col-mod { display: none; }
   .queue-table .result-head, .queue-table .result-row {
-    grid-template-columns: minmax(0, 1fr) 58px 72px 76px;
+    grid-template-columns: minmax(0, 1fr) 58px 72px 96px;
   }
   .queue-table .result-head .col-scan, .queue-table .result-row .col-scan,
   .queue-table .result-head .col-mod, .queue-table .result-row .col-mod { display: none; }

@@ -76,6 +76,13 @@ public interface IPlatformServices
 
 /// <summary>Permanently deletes one path (explicit-confirm gate is the caller's responsibility).</summary>
 PermanentDeleteResult PermanentDelete(string path);
+
+    /// <summary>
+    /// Shows <paramref name="path"/> in the OS file manager: a folder is opened, a file is
+    /// selected in its parent folder. Absolute, existing paths only; returns false instead of
+    /// throwing when the path is refused or the OS launch fails (slice 32, decision 76).
+    /// </summary>
+    bool RevealInShell(string path);
 }
 
 /// <summary>One Home-screen quick target chip: friendly label plus the folder to scan.</summary>

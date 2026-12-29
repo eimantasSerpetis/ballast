@@ -11,6 +11,7 @@ import {
   type StatsDto,
 } from './api';
 import { AddToQueueButton, ProtectedLock, RiskBadge, toQueueItem } from './QueueBits';
+import { ContextMenu, revealItems, useContextMenu } from './ContextMenu';
 import { useWindowedRows } from './useWindowedRows';
 
 /**
@@ -21,6 +22,7 @@ import { useWindowedRows } from './useWindowedRows';
  */
 export default function FiltersTab(props: { scanId: string; onQueued: () => void }) {
   const { scanId, onQueued } = props;
+  const { menu, close, rowProps, triggerProps } = useContextMenu();
   const [stats, setStats] = useState<StatsDto | 'gone' | 'error' | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [minSizeMb, setMinSizeMb] = useState('');
@@ -181,7 +183,14 @@ export default function FiltersTab(props: { scanId: string; onQueued: () => void
                 <div style={{ height: totalHeight, position: 'relative' }}>
                   <div style={{ position: 'absolute', top: topOffset, left: 0, right: 0 }}>
                     {resultRows.slice(start, end).map((r) => (
-                      <div key={r.path} className={`result-row ${r.isDirectory ? 'dir' : 'file'}`} title={r.path} style={{ height: ROW_H }}>
+                      <div
+                        key={r.path}
+                        className={`result-row ${r.isDirectory ? 'dir' : 'file'}`}
+                        title={r.path}
+                        style={{ height: ROW_H }}
+                        tabIndex={0}
+                        {...rowProps(revealItems(r.path, r.isDirectory))}
+                      >
                         <span className="col-name">
                           {r.category !== '' && (
                             <span className="dot" style={{ background: categoryColor(r.category) }} aria-hidden="true" />
@@ -201,6 +210,15 @@ export default function FiltersTab(props: { scanId: string; onQueued: () => void
                           ) : (
                             <AddToQueueButton items={[toQueueItem(r, scanId)]} onQueued={onQueued} />
                           )}
+                          <button
+                            type="button"
+                            className="row-menu-btn"
+                            aria-label={`Actions for ${r.name}`}
+                            title="Actions"
+                            {...triggerProps(revealItems(r.path, r.isDirectory))}
+                          >
+                            ⋯
+                          </button>
                         </span>
                       </div>
                     ))}
@@ -212,6 +230,7 @@ export default function FiltersTab(props: { scanId: string; onQueued: () => void
         </>
       )}
       {result === null && !error && <p className="empty">Set a filter and press “Apply filter”.</p>}
+      <ContextMenu menu={menu} onClose={close} />
     </div>
   );
 }

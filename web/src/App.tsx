@@ -13,6 +13,7 @@ import ExplorerView from './ExplorerView';
 import QueueView from './QueueView';
 import ResultsView from './ResultsView';
 import Sidebar from './Sidebar';
+import { ToastHost } from './Toast';
 
 type View = 'explorer' | 'results' | 'queue';
 
@@ -230,6 +231,8 @@ export default function App() {
         onStart={startScan}
         onCancel={cancelScan}
       />
+
+      <ToastHost />
 
       {rescanPrompt !== null && (
         <div className="dialog-overlay" role="dialog" aria-modal="true" aria-label="Rescan prompt">

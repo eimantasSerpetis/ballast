@@ -32,6 +32,7 @@ internal static class Program
             Console.WriteLine("       ballast report <report.json> [--top N] [--filter size>=100MB --filter ext=mp4 --filter age>=30d]");
             Console.WriteLine("       ballast suggest <path> [--workers N]");
             Console.WriteLine("       ballast clean <report.json> --dry-run");
+            Console.WriteLine("       ballast reveal <path>");
             return 0;
         }
 
@@ -42,6 +43,7 @@ internal static class Program
             "report" => RunReport(args[1..]),
             "suggest" => RunSuggest(args[1..]),
             "clean" => RunClean(args[1..]),
+            "reveal" => RunReveal(args[1..]),
             _ => UnknownCommand(args[0]),
         };
     }
@@ -54,7 +56,27 @@ internal static class Program
         Console.WriteLine("       ballast report <report.json> [--top N] [--filter size>=100MB --filter ext=mp4 --filter age>=30d]");
         Console.WriteLine("       ballast suggest <path> [--workers N]");
         Console.WriteLine("       ballast clean <report.json> --dry-run");
+        Console.WriteLine("       ballast reveal <path>");
         return 2;
+    }
+
+    /// <summary>Slice 32: manual check for the OS reveal hook (no scan needed).</summary>
+    private static int RunReveal(string[] args)
+    {
+        if (args.Length != 1)
+        {
+            Console.WriteLine("Usage: ballast reveal <path>");
+            return 2;
+        }
+
+        if (PlatformServices.Instance.RevealInShell(args[0]))
+        {
+            Console.WriteLine($"Revealed: {args[0]}");
+            return 0;
+        }
+
+        Console.WriteLine($"Could not reveal: {args[0]} (missing, relative, or the OS refused)");
+        return 1;
     }
 
     private static int RunScan(string[] args)

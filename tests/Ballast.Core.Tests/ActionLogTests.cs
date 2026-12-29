@@ -147,6 +147,8 @@ public sealed class CleanupExecutorTests
             return new PermanentDeleteResult(path, true, null);
         }
 
+        public bool RevealInShell(string path) => false;
+
         public IReadOnlyList<string> GetProtectedPaths() => Protected;
 
         public bool IsProtected(string path) => Protected.Contains(path);

@@ -24,6 +24,8 @@ public sealed class TargetsServiceTests
         public RestoreResult RestoreFromTrash(string trashDestination) => new(trashDestination, null, "not supported");
 
         public PermanentDeleteResult PermanentDelete(string path) => new(path, false, "not supported");
+
+        public bool RevealInShell(string path) => false;
     }
 
     private static DriveModel Drive(long total, long free) => new("C:\\", "System", total, free);

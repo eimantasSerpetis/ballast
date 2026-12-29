@@ -305,4 +305,7 @@ public static class Dtos
         string? TrashDestination,
         bool Success,
         string? Error);
+
+    /// <summary>Slice 32: show a path in the OS file manager (non-destructive, JSON-only binding).</summary>
+    public sealed record RevealRequest(string? Path);
 }

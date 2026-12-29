@@ -249,6 +249,13 @@ export const api = {
       body: JSON.stringify({ confirmed: true }),
     }),
   queueLog: (tail = 200) => request<QueueLogEntryDto[]>(`/api/queue/log?tail=${tail}`),
+  // --- Slice 32: show in OS file manager (non-destructive, no confirm header) ---
+  reveal: (path: string) =>
+    request<void>('/api/shell/reveal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path }),
+    }),
 };
 
 /** True when a failed request was a 404 (unknown scan id / evicted tree / unknown path). */

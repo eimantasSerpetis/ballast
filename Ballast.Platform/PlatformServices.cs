@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.Versioning;
 using Ballast.Core.Platform;
@@ -136,6 +137,63 @@ public sealed class PlatformServices : IPlatformServices, IProtectedPathSource
         }
 
         return PermanentDeleteWindows(path);
+    }
+
+    /// <summary>
+    /// Slice 32 (decision 76): Windows uses explorer.exe with "/select,&lt;path&gt;" for files and
+    /// the folder path for folders, passed through ProcessStartInfo.ArgumentList (one argument,
+    /// never a shell string). Linux opens the parent folder with xdg-open, macOS selects with
+    /// "open -R". Never throws; any failure returns false.
+    /// </summary>
+    public bool RevealInShell(string path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
+            {
+                return false;
+            }
+
+            var full = Path.GetFullPath(path);
+            var isDirectory = Directory.Exists(full);
+            var isFile = !isDirectory && File.Exists(full);
+            if (!isDirectory && !isFile)
+            {
+                // Missing path or an unresolvable reparse-point target.
+                return false;
+            }
+
+            ProcessStartInfo start;
+            if (OperatingSystem.IsWindows())
+            {
+                start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+                start.ArgumentList.Add(isFile ? "/select," + full : full);
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                start = new ProcessStartInfo("open") { UseShellExecute = false };
+                start.ArgumentList.Add("-R");
+                start.ArgumentList.Add(full);
+            }
+            else
+            {
+                var folder = isDirectory ? full : Path.GetDirectoryName(full);
+                if (string.IsNullOrEmpty(folder))
+                {
+                    return false;
+                }
+
+                start = new ProcessStartInfo("xdg-open") { UseShellExecute = false };
+                start.ArgumentList.Add(folder);
+            }
+
+            using var process = Process.Start(start);
+            return process is not null;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     [SupportedOSPlatform("windows")]

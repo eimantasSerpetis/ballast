@@ -74,6 +74,7 @@ public partial class Program
     builder.Services.AddSingleton(new TargetsService(PlatformServices.Instance, store, history));
     builder.Services.AddSingleton(new TreeService(PlatformServices.Instance.GetProtectedPaths()));
     builder.Services.AddSingleton(new ExplorerService(RealFileSystem.Instance));
+    builder.Services.AddSingleton(new ShellService(PlatformServices.Instance, RealFileSystem.Instance));
     builder.Services.AddSingleton(new ResultsService(
         RuleSetLoader.LoadEmbedded(), PlatformServices.Instance.GetProtectedPaths()));
 
@@ -229,6 +230,20 @@ public partial class Program
         return level is null
             ? Results.NotFound(new { error = "unknown path or evicted tree" })
             : Results.Json(level);
+    });
+
+    // Slice 32 (decision 76): non-destructive "Show in File Explorer" — no confirm header,
+    // but JSON-only body binding (a cross-site simple content type fails binding → 415).
+    app.MapPost("/api/shell/reveal", (Dtos.RevealRequest? body, ShellService shell) =>
+    {
+        var result = shell.Reveal(body?.Path);
+        return result.Status switch
+        {
+            RevealStatus.Opened => Results.NoContent(),
+            RevealStatus.InvalidPath => Results.BadRequest(new { error = result.Error }),
+            RevealStatus.NotFound => Results.NotFound(new { error = result.Error }),
+            _ => Results.Json(new { error = result.Error }, statusCode: StatusCodes.Status502BadGateway),
+        };
     });
 
     app.MapGet("/api/explorer/list", (string? path, ExplorerService explorer, CancellationToken requestAborted) =>

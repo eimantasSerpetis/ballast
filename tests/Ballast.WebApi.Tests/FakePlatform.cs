@@ -26,6 +26,10 @@ internal sealed class FakePlatformServices : IPlatformServices, IProtectedPathSo
 
     public List<string> PermanentDeletes { get; } = [];
 
+    public List<string> RevealRequests { get; } = [];
+
+    public bool RevealSucceeds { get; set; } = true;
+
     public IReadOnlyList<DriveModel> GetDrives() => [];
 
     public IReadOnlyList<QuickTarget> GetQuickTargets() => [];
@@ -52,6 +56,12 @@ internal sealed class FakePlatformServices : IPlatformServices, IProtectedPathSo
     {
         PermanentDeletes.Add(path);
         return new PermanentDeleteResult(path, PermanentDeleteSucceeds, PermanentDeleteSucceeds ? null : "fake delete failure");
+    }
+
+    public bool RevealInShell(string path)
+    {
+        RevealRequests.Add(path);
+        return RevealSucceeds;
     }
 
     public IReadOnlyList<string> GetProtectedPaths() => Protected;

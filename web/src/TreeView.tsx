@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, formatBytes, formatCount, isNotFound, type ChildrenDto, type NodeDto } from './api';
 import { AddToQueueButton, ProtectedLock, RiskBadge, toQueueItem } from './QueueBits';
+import { ContextMenu, revealItems, useContextMenu } from './ContextMenu';
 import { useWindowedRows } from './useWindowedRows';
 
 /**
@@ -11,6 +12,7 @@ import { useWindowedRows } from './useWindowedRows';
  */
 export default function TreeView(props: { scanId: string; root: string; onQueued: () => void }) {
   const { scanId, root, onQueued } = props;
+  const { menu, close, rowProps, triggerProps } = useContextMenu();
   const [levels, setLevels] = useState<Record<string, ChildrenDto | 'loading' | 'error' | 'gone'>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['']));
   const [current, setCurrent] = useState('');
@@ -139,6 +141,8 @@ export default function TreeView(props: { scanId: string; root: string; onQueued
                 className={`row ${node.isDirectory ? 'dir' : 'file'}`}
                 style={{ height: ROW_H, paddingLeft: depth * 18 }}
                 onClick={() => node.isDirectory && toggle(node)}
+                tabIndex={0}
+                {...rowProps(revealItems(node.path, node.isDirectory))}
               >
                 <span className="row-name">
                   {node.isDirectory ? (isOpen ? '▾ ' : '▸ ') : '  '}
@@ -165,6 +169,15 @@ export default function TreeView(props: { scanId: string; root: string; onQueued
                     />
                     </>
                   )}
+                  <button
+                    type="button"
+                    className="row-menu-btn"
+                    aria-label={`Actions for ${node.name}`}
+                    title="Actions"
+                    {...triggerProps(revealItems(node.path, node.isDirectory))}
+                  >
+                    ⋯
+                  </button>
                 </span>
               </div>
             ))}
@@ -180,6 +193,7 @@ export default function TreeView(props: { scanId: string; root: string; onQueued
           </p>
         )}
       </div>
+      <ContextMenu menu={menu} onClose={close} />
     </div>
   );
 }

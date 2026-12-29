@@ -13,6 +13,7 @@ import {
   type QueueResultStatus,
 } from './api';
 import { RiskBadge } from './QueueBits';
+import { ContextMenu, revealItems, useContextMenu } from './ContextMenu';
 import { useWindowedRows } from './useWindowedRows';
 
 /**
@@ -38,6 +39,7 @@ const STATUS_LABEL: Record<QueueResultStatus, string> = {
 
 export default function QueueView(props: { onChanged: () => void }) {
   const { onChanged } = props;
+  const { menu, close, rowProps, triggerProps } = useContextMenu();
   const [queue, setQueue] = useState<QueueDto | null>(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -263,7 +265,14 @@ export default function QueueView(props: { onChanged: () => void }) {
               <div style={{ height: totalHeight, position: 'relative' }}>
                 <div style={{ position: 'absolute', top: topOffset, left: 0, right: 0 }}>
                   {queueEntries.slice(start, end).map((e) => (
-                    <div key={e.path} className={`result-row ${e.isDirectory ? 'dir' : 'file'}`} title={e.path} style={{ height: QUEUE_ROW_H }}>
+                    <div
+                      key={e.path}
+                      className={`result-row ${e.isDirectory ? 'dir' : 'file'}`}
+                      title={e.path}
+                      style={{ height: QUEUE_ROW_H }}
+                      tabIndex={0}
+                      {...rowProps(revealItems(e.path, e.isDirectory))}
+                    >
                       <span className="col-name">
                         {e.isDirectory && <span className="badge muted">folder</span>}
                         <span className="queue-path">{e.path}</span>
@@ -295,6 +304,15 @@ export default function QueueView(props: { onChanged: () => void }) {
                         </button>
                         <button className="queue-remove" onClick={() => remove(e.path)} disabled={busy} title="Remove from queue">
                           ✕
+                        </button>
+                        <button
+                          type="button"
+                          className="row-menu-btn"
+                          aria-label={`Actions for ${e.path}`}
+                          title="Actions"
+                          {...triggerProps(revealItems(e.path, e.isDirectory))}
+                        >
+                          ⋯
                         </button>
                       </span>
                     </div>
@@ -353,6 +371,8 @@ export default function QueueView(props: { onChanged: () => void }) {
           onDeletePermanent={() => confirmDelete(true)}
         />
       )}
+
+      <ContextMenu menu={menu} onClose={close} />
 
       {log !== null && (
         <div className="dialog-overlay" role="dialog" aria-modal="true" aria-label="Action log">

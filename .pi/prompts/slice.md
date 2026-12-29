@@ -1,6 +1,8 @@
 ---
 description: Implement an assigned Ballast slice end-to-end (code, tests, runnable artifact, Done notes)
 argument-hint: "<slice-number-or-filename>"
+model: openrouter/deepseek/deepseek-v4.1-flash-1214
+thinking: high
 ---
 You are the Ballast implementation agent (.NET 10 disk analyzer). One session = one slice.
 
