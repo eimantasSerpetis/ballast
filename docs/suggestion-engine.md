@@ -16,6 +16,9 @@
   - Downloads > 90 days — review
 - Rules dropping to backlog if they get complicated: Windows Update cache (admin), recycle-bin size itself.
 
+## Presentation of matches (UI contract — decisions 72–74)
+- The engine still emits one flat item list per rule (files as items, folder-subtree matches as one folder item with capped evidence). How the UI folds that list into folder rows, pages it and filters it is presentation design in `docs/ui-design.md` (slice 31: `SuggestionGrouper` in Core + the suggestions rows API). Nothing here changes which paths a rule matches or the risk it assigns.
+
 ## Risk levels
 - `safe`: re-creatable data (temp, caches); OS/apps rebuild it.
 - `review`: plausibly wanted (old downloads, installers); user must judge.

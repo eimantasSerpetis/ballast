@@ -57,14 +57,16 @@
 - **Tree tab**: lazy one-level expand (windowed list, scanId-scoped) — columns name, size, % of parent, items, modified; extension-category color dot; breadcrumb drill.
 - **Stats tab**: totals + extension distribution bars; **top-N lists** of largest files and largest folders, N user-selectable (25/50/100/250/500/1000). Server-side queries over the retained tree (Core `LargestQuery`), never whole-tree dumps to the client.
 - **Filters tab**: extension multi-select, size range, modified range → server-side query (Core `NodeFilter` semantics, consistent with the CLI); result rows with add-to-queue.
-- **Suggestions tab**: three risk sections (Safe / Review / Risky), each holding its rules' groups; group header at the top (badge, item count, total bytes, [Add checked]) with explanation and items below; groups sorted by total bytes desc, items by bytes desc; risk badges safe=green / review=amber / risky=red + inline warnings; per-item "why" lines; everything unchecked by default (decision 12).
+- **Suggestions tab** (slice 31; decisions 72–74): three risk **columns** (Safe / Review / Risky) side by side above ~1100px, stacked below; one card per rule inside its column. Rules with ≤50 matches list files flat; larger rules show **folder rows** from the scan root (`…\old — 4,180 files · 12.3 GB`), expandable level by level; each level lists the 10 largest rows by bytes desc followed by a `… N more · size — show more` row (next 50). Per column: Show switch Folders / Files and a "Size at least" filter with scope Matched files / Folder total (header shows "Showing X of Y" while active). A folder checkbox covers the matched files under it (never the folder itself); risk badges safe=green / review=amber / risky=red + inline warnings; everything unchecked by default (decision 12). Every long list renders only the rows in the viewport (decision 75).
+- **Context menu** (slice 32; decision 76): right-click / Menu key / row ⋯ on any results, suggestions or queue row → Open in File Explorer (folder) / Show in File Explorer (file, selected in its parent), Copy path.
 - **Every queueable row** (tree, top lists, filters, suggestions) shows its risk level and [+] (add to queue); protected paths show a lock glyph and cannot be queued.
+- Lists are windowed (only rows in the viewport + overscan are in the DOM) in Explorer, Tree, Stats, Filters, Suggestions and Queue — this is what keeps theme toggling instant with long lists.
 
 ## Queue page (sidebar entry)
 - Cross-scan: entries collected from multiple scans; columns: path, size (at add time), risk badge, source scan, status. Missing paths are flagged (existence re-checked at delete time; missing ≠ fatal — reported in the results).
 - **Both delete paths exist (owner choice)**: per-item [Delete] + [Remove]; and [Delete all] behind a confirmation dialog.
 - Delete flow (safety chain unchanged from the Avalonia app): dry-run review → quota-aware permanent gate (`TrashQuotaEvaluator`) → delete (trash, or gated permanent) → per-item results → action log → best-effort undo.
-- Confirmation dialog: totals + per-risk breakdown + missing-item report; requires explicit confirm. Destructive API requests additionally require the session confirm header (loopback-only, no CORS — Brief §6 transport guard, slice 24).
+- Confirmation dialog: item count (prominent — one suggestions folder group can mean thousands of entries) + totals + per-risk breakdown + missing-item report; requires explicit confirm. Per-item delete results collapse to counts with failures listed. Destructive API requests additionally require the session confirm header (loopback-only, no CORS — Brief §6 transport guard, slice 24).
 - Undo button restores the last batch; "open log" shows the `actions.jsonl` tail.
 
 ## States

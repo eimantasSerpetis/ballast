@@ -135,6 +135,6 @@ Structure index: what is where. Behavior/design explanations live in `docs/archi
 
 ## Current state
 
-- Done: slices 00–10, 13–15, 19–27 (25: `Ballast.App` + App.Tests removed — Avalonia retired; the queue-flow coverage lives in WebApi.Tests since slice 24).
-- Next (order per decision 65): 29 (dark theme + modernization) → 30 (QA gate: coder tests + owner checklist) → 28 (release v0.2.0). Slice 11 (MFT, resliced React-era) is parked until after the release.
+- Done: slices 00–10, 13–15, 19–27, 29 (25: `Ballast.App` + App.Tests removed — Avalonia retired; the queue-flow coverage lives in WebApi.Tests since slice 24).
+- Next (order per decision 77): 31 (Suggestions rework: folder grouping, risk columns, filters, list windowing) → 32 (Show in File Explorer context menu) → 30 (QA gate: coder tests + owner checklist) → 28 (release v0.2.0). → 30 (QA gate: coder tests + owner checklist) → 28 (release v0.2.0). Slice 11 (MFT, resliced React-era) is parked until after the release.
 - Per-slice delivery details live in the slice files' Done notes — not here. Commands live in `AGENTS.md` — not here.
