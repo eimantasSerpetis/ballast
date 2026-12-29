@@ -772,6 +772,93 @@ button.danger:disabled { opacity: 0.4; cursor: default; }
 .log-row.log-failed { color: var(--risk-risky); }
 .log-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
+/* --- Slice 31: suggestions columns, grouped rows, filters, list windowing --- */
+
+.windowed-body { overflow-y: auto; max-height: 55vh; }
+.suggestion-list.windowed-body { max-height: 340px; }
+
+.suggestion-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
+@media (min-width: 1100px) {
+  .suggestion-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.suggestion-column {
+  border: 1px solid var(--border-soft);
+  border-left: 4px solid var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--card) 55%, var(--bg));
+  padding: var(--sp-2) var(--sp-2) var(--sp-3);
+  min-width: 0;
+}
+.suggestion-column.risk-safe { border-left-color: var(--risk-safe); }
+.suggestion-column.risk-review { border-left-color: var(--risk-review); }
+.suggestion-column.risk-risky { border-left-color: var(--risk-risky); }
+.suggestion-column-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2);
+  padding: 0 var(--sp-1) var(--sp-2); margin-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--border-soft);
+}
+.suggestion-column-title { display: flex; align-items: center; gap: var(--sp-1); }
+.suggestion-column-head h2 { font-size: var(--text-md); margin: 0; }
+.suggestion-column-totals { margin-left: auto; font-size: var(--text-xs); color: var(--fg-muted); white-space: nowrap; }
+.suggestion-column-showing { width: 100%; font-size: var(--text-xs); color: var(--accent-text); font-weight: 600; }
+
+.suggestion-controls {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2);
+  margin: 0 var(--sp-1) var(--sp-2);
+}
+.suggestion-size-filter, .suggestion-size-custom {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: var(--text-xs); color: var(--fg-muted);
+}
+.suggestion-size-filter select, .suggestion-size-custom input {
+  font: inherit; font-size: var(--text-xs); padding: 2px 6px; min-width: 0; max-width: 110px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); color: var(--fg);
+}
+.suggestion-size-custom input { width: 70px; }
+
+.suggestions-tab .suggestion-group { padding: var(--sp-2); }
+.suggestion-head { gap: var(--sp-1) var(--sp-2); }
+.suggestion-title { font-size: var(--text-sm); }
+.suggestion-message { font-size: var(--text-xs); color: var(--accent-text); margin: 0 0 var(--sp-1); }
+button.add-checked { width: auto; min-width: 0; height: 26px; padding: 0 var(--sp-2); font-size: var(--text-xs); font-weight: 600; flex: none; }
+.suggestion-list { border-top: 1px solid var(--border-soft); }
+.suggestion-row {
+  display: flex; align-items: center; gap: 6px;
+  padding-right: var(--sp-2); box-sizing: border-box;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: var(--text-sm); min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 36px;
+}
+.suggestion-row:hover { background: var(--card-hover); }
+.suggestion-chevron, .suggestion-chevron-spacer {
+  width: 18px; min-width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
+}
+.suggestion-chevron { border: none; background: none; padding: 0; color: var(--fg-muted); cursor: pointer; }
+.suggestion-chevron:hover { color: var(--fg); }
+.suggestion-row-main { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
+.suggestion-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggestion-row-path { font-size: var(--text-xs); color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggestion-row-meta { font-size: var(--text-xs); color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.suggestion-row-mod { font-size: var(--text-xs); color: var(--fg-muted); white-space: nowrap; min-width: 70px; text-align: right; }
+.suggestion-more-btn {
+  border: none; background: none; padding: 0; color: var(--accent-text);
+  font: inherit; font-size: var(--text-xs); cursor: pointer; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1;
+}
+.suggestion-more-btn:hover { text-decoration: underline; }
+
+/* Queue confirmation count (slice 31): item count prominent over the breakdown. */
+.confirm-count { font-size: 1.5rem; font-weight: 700; margin: 0 0 var(--sp-1); line-height: 1.15; }
+.confirm-count-size { font-size: var(--text-md); font-weight: 500; color: var(--fg-muted); }
+.result-counts { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-2); }
+.result-failures h3 { font-size: var(--text-sm); margin: var(--sp-2) 0 var(--sp-1); color: var(--risk-risky); }
+.result-failures .fail-path { display: block; word-break: break-all; }
+
+/* Try content-visibility on dense result rows (windowing stays the real fix). */
+.result-row { content-visibility: auto; contain-intrinsic-size: auto 32px; box-sizing: border-box; }
+
 /* ---------- Narrow window (min 560×400): tighten tables, never clip ---------- */
 
 @media (max-width: 719px) {

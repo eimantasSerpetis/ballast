@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   api,
   categoryColor,
@@ -11,6 +11,7 @@ import {
   type StatsDto,
 } from './api';
 import { AddToQueueButton, ProtectedLock, RiskBadge, toQueueItem } from './QueueBits';
+import { useWindowedRows } from './useWindowedRows';
 
 /**
  * Filters tab (slice 22): extension multi-select chips (from the scan's top extensions),
@@ -28,6 +29,15 @@ export default function FiltersTab(props: { scanId: string; onQueued: () => void
   const [before, setBefore] = useState('');
   const [result, setResult] = useState<FilterResultDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const ROW_H = 32;
+  const resultRows = result?.rows ?? [];
+  const { start, end, topOffset, totalHeight, onScroll } = useWindowedRows({
+    count: resultRows.length,
+    rowHeight: ROW_H,
+    scrollRef: listRef,
+    resetKey: result,
+  });
   useEffect(() => {
     api
       .stats(scanId)
@@ -167,30 +177,36 @@ export default function FiltersTab(props: { scanId: string; onQueued: () => void
                 <span className="col-mod">Modified</span>
                 <span className="col-action" aria-label="Actions" />
               </div>
-              {result.rows.map((r) => (
-                <div key={r.path} className={`result-row ${r.isDirectory ? 'dir' : 'file'}`} title={r.path}>
-                  <span className="col-name">
-                    {r.category !== '' && (
-                      <span className="dot" style={{ background: categoryColor(r.category) }} aria-hidden="true" />
-                    )}
-                    {r.name}
-                    {r.isReparsePoint && <span className="badge link">link</span>}
-                    {r.isDirectory && <span className="badge muted">folder</span>}
-                  </span>
-                  <span className="col-risk">
-                    <RiskBadge risk="review" />
-                  </span>
-                  <span className="col-size">{formatBytes(r.size)}</span>
-                  <span className="col-mod">{formatRelative(r.modifiedUtc)}</span>
-                  <span className="col-action">
-                    {r.isProtected ? (
-                      <ProtectedLock />
-                    ) : (
-                      <AddToQueueButton items={[toQueueItem(r, scanId)]} onQueued={onQueued} />
-                    )}
-                  </span>
+              <div className="windowed-body" ref={listRef} onScroll={onScroll}>
+                <div style={{ height: totalHeight, position: 'relative' }}>
+                  <div style={{ position: 'absolute', top: topOffset, left: 0, right: 0 }}>
+                    {resultRows.slice(start, end).map((r) => (
+                      <div key={r.path} className={`result-row ${r.isDirectory ? 'dir' : 'file'}`} title={r.path} style={{ height: ROW_H }}>
+                        <span className="col-name">
+                          {r.category !== '' && (
+                            <span className="dot" style={{ background: categoryColor(r.category) }} aria-hidden="true" />
+                          )}
+                          {r.name}
+                          {r.isReparsePoint && <span className="badge link">link</span>}
+                          {r.isDirectory && <span className="badge muted">folder</span>}
+                        </span>
+                        <span className="col-risk">
+                          <RiskBadge risk="review" />
+                        </span>
+                        <span className="col-size">{formatBytes(r.size)}</span>
+                        <span className="col-mod">{formatRelative(r.modifiedUtc)}</span>
+                        <span className="col-action">
+                          {r.isProtected ? (
+                            <ProtectedLock />
+                          ) : (
+                            <AddToQueueButton items={[toQueueItem(r, scanId)]} onQueued={onQueued} />
+                          )}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ))}
+              </div>
             </div>
           )}
         </>

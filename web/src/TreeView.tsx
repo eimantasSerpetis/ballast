@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, formatBytes, formatCount, isNotFound, type ChildrenDto, type NodeDto } from './api';
 import { AddToQueueButton, ProtectedLock, RiskBadge, toQueueItem } from './QueueBits';
+import { useWindowedRows } from './useWindowedRows';
 
 /**
  * Lazy tree (docs/ui-design.md tree tab): expanding a folder loads exactly one
@@ -94,22 +95,14 @@ export default function TreeView(props: { scanId: string; root: string; onQueued
     return acc;
   }, [levels, expanded]);
 
-  // Simple scroll windowing: render only the rows intersecting the viewport (+overscan).
+  // Shared scroll windowing (decision 75): only viewport rows + overscan are in the DOM.
   const ROW_H = 26;
-  const OVERSCAN = 10;
   const listRef = useRef<HTMLDivElement | null>(null);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [viewHeight, setViewHeight] = useState(480);
-  useEffect(() => {
-    const measure = () => {
-      if (listRef.current) setViewHeight(listRef.current.clientHeight);
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, []);
-  const start = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
-  const end = Math.min(rows.length, Math.ceil((scrollTop + viewHeight) / ROW_H) + OVERSCAN);
+  const { start, end, topOffset, totalHeight, onScroll } = useWindowedRows({
+    count: rows.length,
+    rowHeight: ROW_H,
+    scrollRef: listRef,
+  });
   const visible = rows.slice(start, end);
 
   const rootLevel = levels[''];
@@ -137,13 +130,9 @@ export default function TreeView(props: { scanId: string; root: string; onQueued
         </p>
       )}
 
-      <div
-        className="tree-list"
-        ref={listRef}
-        onScroll={(e) => setScrollTop((e.target as HTMLDivElement).scrollTop)}
-      >
-        <div style={{ height: rows.length * ROW_H, position: 'relative' }}>
-          <div style={{ position: 'absolute', top: start * ROW_H, left: 0, right: 0 }}>
+      <div className="tree-list" ref={listRef} onScroll={onScroll}>
+        <div style={{ height: totalHeight, position: 'relative' }}>
+          <div style={{ position: 'absolute', top: topOffset, left: 0, right: 0 }}>
             {visible.map(({ node, depth, isOpen }, i) => (
               <div
                 key={`${node.path}|${i}`}

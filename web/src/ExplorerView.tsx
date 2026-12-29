@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, formatBytes, formatCount, type ExplorerListDto, type ExplorerRowDto } from './api';
 import { ChevronIcon, FolderIcon, LinkIcon, LockIcon } from './icons';
+import { useWindowedRows } from './useWindowedRows';
 
 /**
  * Explorer (docs/ui-design.md, decision 58): the default main view for choosing
@@ -111,7 +112,6 @@ export default function ExplorerView(props: { path: string; onNavigate: (path: s
 }
 
 const ROW_H = 28;
-const OVERSCAN = 10;
 
 function RowList(props: {
   rows: ExplorerRowDto[];
@@ -123,43 +123,26 @@ function RowList(props: {
 }) {
   const { rows, hasLoaded, selected, expandedNotes, onSelect, onToggleNote } = props;
 
-  // Scroll windowing (same approach as the tree): render only the viewport + overscan.
+  // Shared scroll windowing (decision 75); expanded lock notes are taller rows.
   const listRef = useRef<HTMLDivElement | null>(null);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [viewHeight, setViewHeight] = useState(480);
-  useEffect(() => {
-    const measure = () => {
-      if (listRef.current) setViewHeight(listRef.current.clientHeight);
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, []);
-
-  // Expanded lock notes live inside the scroll flow; account for their extra height.
-  const rowHeights = useMemo(
-    () => rows.map((r) => (r.accessDenied && expandedNotes.has(r.path) ? ROW_H + 34 : ROW_H)),
+  const rowHeight = useMemo(
+    () => (index: number) => {
+      const row = rows[index];
+      return row && row.accessDenied && expandedNotes.has(row.path) ? ROW_H + 34 : ROW_H;
+    },
     [rows, expandedNotes],
   );
-  const offsets = useMemo(() => {
-    const acc: number[] = [0];
-    for (let i = 0; i < rowHeights.length - 1; i++) acc.push(acc[i] + rowHeights[i]);
-    return acc;
-  }, [rowHeights]);
-
-  const totalHeight = offsets.length > 0 ? offsets[offsets.length - 1] + rowHeights[rowHeights.length - 1] : 0;
-  let firstVisible = 0;
-  while (firstVisible < offsets.length - 1 && offsets[firstVisible + 1] <= scrollTop) firstVisible++;
-  const start = Math.max(0, firstVisible - OVERSCAN);
-  let end = start;
-  while (end < rows.length && offsets[end] < scrollTop + viewHeight) end++;
-  end = Math.min(rows.length, end + OVERSCAN);
+  const { start, end, topOffset, totalHeight, onScroll } = useWindowedRows({
+    count: rows.length,
+    rowHeight,
+    scrollRef: listRef,
+  });
 
   return (
-    <div className="row-list" ref={listRef} onScroll={(e) => setScrollTop((e.target as HTMLDivElement).scrollTop)}>
+    <div className="row-list" ref={listRef} onScroll={onScroll}>
       {rows.length > 0 && (
         <div style={{ height: totalHeight, position: 'relative' }}>
-          <div style={{ position: 'absolute', top: offsets[start], left: 0, right: 0 }}>
+          <div style={{ position: 'absolute', top: topOffset, left: 0, right: 0 }}>
             {rows.slice(start, end).map((row) => (
               <ExplorerRow
                 key={row.path}

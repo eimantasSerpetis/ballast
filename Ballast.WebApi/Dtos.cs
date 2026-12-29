@@ -176,6 +176,54 @@ public static class Dtos
     /// <summary>Rule-engine output for one scan; protected/ancestor items were already dropped by the engine.</summary>
     public sealed record SuggestionsDto(long TotalBytes, IReadOnlyList<SuggestionGroupDto> Groups);
 
+    // --- Slice 31: suggestion summaries / grouped rows / folder-group queueing ---
+
+    /// <summary>Group summary served by GET /suggestions (no item arrays — summaries only, slice 31).</summary>
+    public sealed record SuggestionSummaryGroupDto(
+        string RuleId,
+        string Category,
+        string Description,
+        string Risk,
+        string Explanation,
+        int ItemCount,
+        long TotalBytes,
+        string Layout);
+
+    public sealed record SuggestionSummariesDto(long TotalBytes, IReadOnlyList<SuggestionSummaryGroupDto> Groups);
+
+    /// <summary>One grouped suggestion row: folder row or matched file row (decision 72).</summary>
+    public sealed record SuggestionRowDto(
+        string Path,
+        string Name,
+        bool IsDirectory,
+        long Bytes,
+        int FileCount,
+        DateTimeOffset? ModifiedUtc,
+        bool IsProtected);
+
+    /// <summary>One page of grouped rows plus the "… more" totals and header counters (slice 31).</summary>
+    public sealed record SuggestionRowsDto(
+        string RuleId,
+        string View,
+        string Path,
+        int Offset,
+        int Limit,
+        int RemainingCount,
+        long RemainingBytes,
+        int MatchedCount,
+        long MatchedBytes,
+        int ShownCount,
+        long ShownBytes,
+        IReadOnlyList<SuggestionRowDto> Rows);
+
+    /// <summary>Request body of POST /api/queue/add-suggestion (decision 74).</summary>
+    public sealed record QueueAddSuggestionRequest(
+        string ScanId,
+        string RuleId,
+        string? FolderPath,
+        long? MinBytes,
+        string? Scope);
+
     // --- Slice 23: cleanup queue ---
 
     /// <summary>One item offered to the queue: risk level + source scan travel with the entry (never recomputed later).</summary>

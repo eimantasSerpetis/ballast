@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   api,
   categoryColor,
@@ -10,6 +10,7 @@ import {
   type StatsDto,
 } from './api';
 import { AddToQueueButton, ProtectedLock, RiskBadge, toQueueItem } from './QueueBits';
+import { useWindowedRows } from './useWindowedRows';
 
 /**
  * Stats tab (slice 22): totals row, extension-category distribution bars with category
@@ -26,6 +27,15 @@ export default function StatsTab(props: { scanId: string; onQueued: () => void }
   const [kind, setKind] = useState<'file' | 'folder'>('file');
   const [top, setTop] = useState(100);
   const [largest, setLargest] = useState<LargestDto | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const ROW_H = 32;
+  const largestRows = largest?.rows ?? [];
+  const { start, end, topOffset, totalHeight, onScroll } = useWindowedRows({
+    count: largestRows.length,
+    rowHeight: ROW_H,
+    scrollRef: listRef,
+    resetKey: `${scanId}|${kind}|${top}`,
+  });
 
   useEffect(() => {
     setStats(null);
@@ -130,32 +140,38 @@ export default function StatsTab(props: { scanId: string; onQueued: () => void }
             <span className="col-mod">Modified</span>
             <span className="col-action" aria-label="Actions" />
           </div>
-          {largest.rows.map((r) => (
-            <div key={r.path} className={`result-row ${r.isDirectory ? 'dir' : 'file'}`} title={r.path}>
-              <span className="col-name">
-                {r.category !== '' && (
-                  <span className="dot" style={{ background: categoryColor(r.category) }} aria-hidden="true" />
-                )}
-                {r.name}
-                {r.isReparsePoint && <span className="badge link">link</span>}
-              </span>
-              <span className="col-risk">
-                <RiskBadge risk="review" />
-              </span>
-              <span className="col-size">{formatBytes(r.size)}</span>
-              <span className="col-mod">{formatRelative(r.modifiedUtc)}</span>
-              <span className="col-action">
-                {r.isProtected ? (
-                  <ProtectedLock />
-                ) : (
-                  <AddToQueueButton
-                    items={[toQueueItem(r, scanId)]}
-                    onQueued={onQueued}
-                  />
-                )}
-              </span>
+          <div className="windowed-body" ref={listRef} onScroll={onScroll}>
+            <div style={{ height: totalHeight, position: 'relative' }}>
+              <div style={{ position: 'absolute', top: topOffset, left: 0, right: 0 }}>
+                {largestRows.slice(start, end).map((r) => (
+                  <div key={r.path} className={`result-row ${r.isDirectory ? 'dir' : 'file'}`} title={r.path} style={{ height: ROW_H }}>
+                    <span className="col-name">
+                      {r.category !== '' && (
+                        <span className="dot" style={{ background: categoryColor(r.category) }} aria-hidden="true" />
+                      )}
+                      {r.name}
+                      {r.isReparsePoint && <span className="badge link">link</span>}
+                    </span>
+                    <span className="col-risk">
+                      <RiskBadge risk="review" />
+                    </span>
+                    <span className="col-size">{formatBytes(r.size)}</span>
+                    <span className="col-mod">{formatRelative(r.modifiedUtc)}</span>
+                    <span className="col-action">
+                      {r.isProtected ? (
+                        <ProtectedLock />
+                      ) : (
+                        <AddToQueueButton
+                          items={[toQueueItem(r, scanId)]}
+                          onQueued={onQueued}
+                        />
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
-          ))}
+          </div>
         </div>
       )}
     </div>

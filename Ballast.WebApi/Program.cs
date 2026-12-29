@@ -299,8 +299,105 @@ public partial class Program
         ServeFinishedTree(id, host, session =>
             Results.Json(results.GetFiltered(session.Result, ext, minSize, maxSize, after, before))));
 
+    // Slice 31: summaries only (no per-rule item arrays — the old payload could reach tens of MB).
     app.MapGet("/api/scan/{id}/suggestions", (string id, ScanHost host, ResultsService results) =>
-        ServeFinishedTree(id, host, session => Results.Json(results.GetSuggestions(session.Result)!)));
+        ServeFinishedTree(id, host, session => Results.Json(results.GetSuggestionSummaries(session.Result)!)));
+
+    app.MapGet("/api/scan/{id}/suggestions/{ruleId}/rows", (
+        string id,
+        string ruleId,
+        string? path,
+        int? offset,
+        int? limit,
+        string? view,
+        long? minBytes,
+        string? scope,
+        ScanHost host,
+        ResultsService results) =>
+    {
+        var viewNorm = string.IsNullOrWhiteSpace(view) ? "folders" : view.Trim().ToLowerInvariant();
+        if (viewNorm is not ("folders" or "files"))
+        {
+            return Results.BadRequest(new { error = "view must be 'folders' or 'files'" });
+        }
+
+        if (!TryParseScope(scope, out var scopeNorm))
+        {
+            return Results.BadRequest(new { error = "scope must be 'matchedFiles' or 'folderTotal'" });
+        }
+
+        return ServeFinishedTree(id, host, session =>
+        {
+            var page = results.GetSuggestionRows(
+                session.Result, ruleId, path, offset, limit, viewNorm, minBytes, scopeNorm);
+            return page is null
+                ? Results.NotFound(new { error = "unknown rule or path" })
+                : Results.Json(page);
+        });
+    });
+
+    // Decision 74: group selection queues matched files, never the folder itself (folder-subtree
+    // rules keep queueing the folder). Non-destructive queue add — no confirm header.
+    app.MapPost("/api/queue/add-suggestion", (
+        Dtos.QueueAddSuggestionRequest? request,
+        ScanHost host,
+        ResultsService results,
+        QueueService queue) =>
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.ScanId) || string.IsNullOrWhiteSpace(request.RuleId))
+        {
+            return Results.BadRequest(new { error = "scanId and ruleId are required" });
+        }
+
+        if (!TryParseScope(request.Scope, out var scopeNorm))
+        {
+            return Results.BadRequest(new { error = "scope must be 'matchedFiles' or 'folderTotal'" });
+        }
+
+        var session = host.Get(request.ScanId);
+        if (session is null)
+        {
+            return Results.NotFound(new { error = "unknown scan id" });
+        }
+
+        if (session.IsRunning)
+        {
+            return Results.Conflict(new { error = "that scan is still running" });
+        }
+
+        if (session.Result is null)
+        {
+            return Results.NotFound(new { error = "scan result is no longer retained" });
+        }
+
+        var items = results.ResolveSuggestionAdd(
+            session.Result, session.Id, request.RuleId, request.FolderPath, request.MinBytes, scopeNorm);
+        if (items is null)
+        {
+            return Results.NotFound(new { error = "unknown rule or folder" });
+        }
+
+        var outcomes = queue.Add(items);
+        return Results.Json(new Dtos.QueueAddResultDto(
+            outcomes.Count(o => o.Outcome == "added"),
+            outcomes.Select(o => new Dtos.QueueAddOutcomeDto(o.Path, o.Outcome, o.Reason)).ToList()));
+    });
+
+    static bool TryParseScope(string? raw, out SuggestionScope scope)
+    {
+        switch (raw?.Trim().ToLowerInvariant())
+        {
+            case null or "" or "matchedfiles":
+                scope = SuggestionScope.MatchedFiles;
+                return true;
+            case "foldertotal":
+                scope = SuggestionScope.FolderTotal;
+                return true;
+            default:
+                scope = SuggestionScope.MatchedFiles;
+                return false;
+        }
+    }
 
     // Slice 23: cleanup queue. Read + add/remove/clear only — nothing here deletes or
     // mutates anything on disk; the queue service's sole file write is under

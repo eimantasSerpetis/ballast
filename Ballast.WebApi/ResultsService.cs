@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Ballast.Core.Filters;
 using Ballast.Core.Platform;
 using Ballast.Core.Rules;
@@ -26,12 +27,26 @@ public sealed class ResultsService
 
     private readonly IReadOnlyList<CleanupRule> _rules;
     private readonly IReadOnlyList<string> _protectedPaths;
+    private readonly ConditionalWeakTable<ScanResult, EvaluatedCache> _evaluated = new();
+
+    private sealed class EvaluatedCache
+    {
+        public required IReadOnlyList<Suggestion> Suggestions { get; init; }
+    }
 
     public ResultsService(IReadOnlyList<CleanupRule> rules, IReadOnlyList<string> protectedPaths)
     {
         _rules = rules;
         _protectedPaths = protectedPaths;
     }
+
+    private IReadOnlyList<Suggestion> EvaluateCached(ScanResult result) =>
+        _evaluated.GetValue(
+            result,
+            r => new EvaluatedCache
+            {
+                Suggestions = RuleEngine.Evaluate(r.Root, _rules, DateTimeOffset.UtcNow, _protectedPaths),
+            }).Suggestions;
 
     /// <summary>Totals (identical to the scan summary) + extension-category distribution + top extensions.</summary>
     public Dtos.StatsDto? GetStats(ScanResult? result)
@@ -222,6 +237,195 @@ public sealed class ResultsService
         }
 
         return new Dtos.SuggestionsDto(TotalBytes: groups.Sum(g => g.TotalBytes), Groups: groups);
+    }
+
+    // --- Slice 31: suggestion summaries / grouped rows / folder-group queueing ---
+
+    /// <summary>Group summaries only (no item arrays): rule, risk, explanation, counts, layout.</summary>
+    public Dtos.SuggestionSummariesDto? GetSuggestionSummaries(ScanResult? result)
+    {
+        if (result is null)
+        {
+            return null;
+        }
+
+        var evaluated = EvaluateCached(result);
+        var groups = evaluated
+            .Select(s => new Dtos.SuggestionSummaryGroupDto(
+                RuleId: s.Rule.Id,
+                Category: s.Rule.Category,
+                Description: s.Rule.Description,
+                Risk: s.Rule.Risk.ToString().ToLowerInvariant(),
+                Explanation: s.Explanation,
+                ItemCount: s.Items.Count,
+                TotalBytes: s.TotalBytes,
+                Layout: s.Rule.Criteria.Target == RuleTarget.Folders ? "folders" : "files"))
+            .ToList();
+        return new Dtos.SuggestionSummariesDto(
+            TotalBytes: groups.Sum(g => g.TotalBytes),
+            Groups: groups);
+    }
+
+    /// <summary>
+    /// One page of suggestion rows for a rule (slice 31, decisions 72–73).
+    /// File rules: folder grouping (<paramref name="view"/> folders) or flat files view;
+    /// folder-subtree rules pass through as one row per folder. Null for unknown rule/path.
+    /// </summary>
+    public Dtos.SuggestionRowsDto? GetSuggestionRows(
+        ScanResult? result,
+        string ruleId,
+        string? path,
+        int? offset,
+        int? limit,
+        string view,
+        long? minBytes,
+        SuggestionScope scope)
+    {
+        if (result is null)
+        {
+            return null;
+        }
+
+        var suggestion = EvaluateCached(result).FirstOrDefault(
+            s => string.Equals(s.Rule.Id, ruleId, StringComparison.Ordinal));
+        if (suggestion is null)
+        {
+            return null;
+        }
+
+        var off = offset ?? 0;
+        var lim = limit ?? SuggestionGrouper.DefaultPageSize;
+
+        if (suggestion.Rule.Criteria.Target == RuleTarget.Folders)
+        {
+            // Folder-subtree rules: one row per folder; the folder itself is queueable.
+            var rows = suggestion.Items
+                .Where(i => minBytes is not { } min || min <= 0 || i.Bytes >= min)
+                .OrderByDescending(i => i.Bytes)
+                .ThenBy(i => i.FullPath, StringComparer.Ordinal)
+                .ToList();
+            var clampedOffset = Math.Max(0, off);
+            var clampedLimit = Math.Clamp(lim <= 0 ? SuggestionGrouper.DefaultPageSize : lim, 1, SuggestionGrouper.MaxPageSize);
+            var pageItems = rows.Skip(clampedOffset).Take(clampedLimit).ToList();
+            var remaining = rows.Skip(Math.Min(rows.Count, clampedOffset + pageItems.Count)).ToList();
+            var dtoRows = pageItems.Select(i => new Dtos.SuggestionRowDto(
+                Path: i.FullPath,
+                Name: NodeNameOf(i.FullPath),
+                IsDirectory: i.IsDirectory,
+                Bytes: i.Bytes,
+                FileCount: Math.Max(1, i.EvidenceCount),
+                ModifiedUtc: null,
+                IsProtected: ProtectedPathCheck.IsProtected(i.FullPath, _protectedPaths))).ToList();
+            return new Dtos.SuggestionRowsDto(
+                RuleId: ruleId,
+                View: view,
+                Path: path ?? string.Empty,
+                Offset: clampedOffset,
+                Limit: clampedLimit,
+                RemainingCount: remaining.Count,
+                RemainingBytes: remaining.Sum(i => i.Bytes),
+                MatchedCount: suggestion.Items.Count,
+                MatchedBytes: suggestion.TotalBytes,
+                ShownCount: rows.Count,
+                ShownBytes: rows.Sum(i => i.Bytes),
+                Rows: dtoRows);
+        }
+
+        var files = SuggestionGrouper.MatchedFiles(suggestion);
+        GroupedPage page;
+        if (string.Equals(view, "files", StringComparison.OrdinalIgnoreCase))
+        {
+            page = SuggestionGrouper.GetFileRows(files, minBytes, off, lim);
+        }
+        else
+        {
+            var folderPage = SuggestionGrouper.GetFolderRows(result.Root.FullPath, files, path, minBytes, scope, off, lim);
+            if (folderPage is null)
+            {
+                return null;
+            }
+
+            page = folderPage;
+        }
+
+        return new Dtos.SuggestionRowsDto(
+            RuleId: ruleId,
+            View: view,
+            Path: path ?? string.Empty,
+            Offset: Math.Max(0, off),
+            Limit: Math.Clamp(lim <= 0 ? SuggestionGrouper.DefaultPageSize : lim, 1, SuggestionGrouper.MaxPageSize),
+            RemainingCount: page.RemainingCount,
+            RemainingBytes: page.RemainingBytes,
+            MatchedCount: page.MatchedCount,
+            MatchedBytes: page.MatchedBytes,
+            ShownCount: page.ShownCount,
+            ShownBytes: page.ShownBytes,
+            Rows: page.Rows.Select(r => new Dtos.SuggestionRowDto(
+                Path: r.Path,
+                Name: r.Name,
+                IsDirectory: r.IsDirectory,
+                Bytes: r.Bytes,
+                FileCount: r.FileCount,
+                ModifiedUtc: r.ModifiedUtc,
+                IsProtected: ProtectedPathCheck.IsProtected(r.Path, _protectedPaths))).ToList());
+    }
+
+    /// <summary>
+    /// Resolves what POST /api/queue/add-suggestion queues (decision 74): every matched file
+    /// under the folder with the rule's risk and filter applied; never the folder itself.
+    /// Folder-subtree rules queue the matching folder item itself. Null for unknown rule/folder.
+    /// </summary>
+    public IReadOnlyList<Dtos.QueueItemDto>? ResolveSuggestionAdd(
+        ScanResult? result,
+        string scanId,
+        string ruleId,
+        string? folderPath,
+        long? minBytes,
+        SuggestionScope scope)
+    {
+        if (result is null)
+        {
+            return null;
+        }
+
+        var suggestion = EvaluateCached(result).FirstOrDefault(
+            s => string.Equals(s.Rule.Id, ruleId, StringComparison.Ordinal));
+        if (suggestion is null)
+        {
+            return null;
+        }
+
+        var risk = suggestion.Rule.Risk.ToString().ToLowerInvariant();
+        if (suggestion.Rule.Criteria.Target == RuleTarget.Folders)
+        {
+            var folder = suggestion.Items.FirstOrDefault(
+                i => string.Equals(i.FullPath.TrimEnd('\\', '/'), (folderPath ?? string.Empty).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase));
+            if (folder is null)
+            {
+                return null;
+            }
+
+            if (minBytes is { } min && min > 0 && folder.Bytes < min)
+            {
+                return [];
+            }
+
+            return [new Dtos.QueueItemDto(folder.FullPath, true, folder.Bytes, risk, scanId)];
+        }
+
+        var files = SuggestionGrouper.MatchedFiles(suggestion);
+        var underFolder = SuggestionGrouper.FilesUnderFolder(
+            result.Root.FullPath, files, folderPath, minBytes, scope);
+        return underFolder
+            .Select(f => new Dtos.QueueItemDto(f.Path, false, f.Bytes, risk, scanId))
+            .ToList();
+    }
+
+    private static string NodeNameOf(string path)
+    {
+        var normalized = path.Replace('/', '\\').TrimEnd('\\');
+        var index = normalized.LastIndexOf('\\');
+        return index >= 0 ? normalized[(index + 1)..] : normalized;
     }
 
     private Dtos.SuggestionGroupDto ToGroup(Suggestion s)

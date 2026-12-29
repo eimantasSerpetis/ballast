@@ -191,7 +191,27 @@ export const api = {
     return request<FilterResultDto>(
       `/api/scan/${encodeURIComponent(scanId)}/filter${qs ? `?${qs}` : ''}`, { signal });
   },
-  suggestions: (scanId: string) => request<SuggestionsDto>(`/api/scan/${encodeURIComponent(scanId)}/suggestions`),
+  suggestions: (scanId: string) =>
+    request<SuggestionSummariesDto>(`/api/scan/${encodeURIComponent(scanId)}/suggestions`),
+  suggestionRows: (scanId: string, ruleId: string, q: SuggestionRowsQuery, signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+    params.set('view', q.view);
+    if (q.path !== undefined) params.set('path', q.path);
+    if (q.offset !== undefined) params.set('offset', String(q.offset));
+    if (q.limit !== undefined) params.set('limit', String(q.limit));
+    if (q.minBytes !== null && q.minBytes !== undefined) params.set('minBytes', String(q.minBytes));
+    if (q.scope !== undefined) params.set('scope', q.scope);
+    return request<SuggestionRowsDto>(
+      `/api/scan/${encodeURIComponent(scanId)}/suggestions/${encodeURIComponent(ruleId)}/rows?${params.toString()}`,
+      { signal },
+    );
+  },
+  queueAddSuggestion: (body: QueueAddSuggestionRequest) =>
+    request<QueueAddResultDto>('/api/queue/add-suggestion', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
   // --- Slice 23: cleanup queue (read + queue management only; nothing destructive) ---
   queue: () => request<QueueDto>('/api/queue'),
   queueAdd: (items: QueueAddItem[]) =>
@@ -348,19 +368,68 @@ export interface SuggestionItemDto {
   isProtected: boolean;
 }
 
-export interface SuggestionGroupDto {
+/** Group summary served by GET /suggestions (slice 31: summaries only, no item arrays). */
+export interface SuggestionSummaryGroupDto {
   ruleId: string;
   category: string;
   description: string;
   risk: 'safe' | 'review' | 'risky';
   explanation: string;
+  itemCount: number;
   totalBytes: number;
-  items: SuggestionItemDto[];
+  /** "files" = file-target rule (groupable); "folders" = folder-subtree rule (one row per folder). */
+  layout: 'files' | 'folders';
 }
 
-export interface SuggestionsDto {
+export interface SuggestionSummariesDto {
   totalBytes: number;
-  groups: SuggestionGroupDto[];
+  groups: SuggestionSummaryGroupDto[];
+}
+
+/** One grouped suggestion row: folder row or matched file row (decision 72). */
+export interface SuggestionRowDto {
+  path: string;
+  name: string;
+  isDirectory: boolean;
+  bytes: number;
+  fileCount: number;
+  modifiedUtc: string | null;
+  isProtected: boolean;
+}
+
+export type SuggestionScope = 'matchedFiles' | 'folderTotal';
+
+export interface SuggestionRowsQuery {
+  view: 'folders' | 'files';
+  path?: string;
+  offset?: number;
+  limit?: number;
+  minBytes?: number | null;
+  scope?: SuggestionScope;
+}
+
+/** One page of rows plus the "… more" totals and header counters (slice 31). */
+export interface SuggestionRowsDto {
+  ruleId: string;
+  view: 'folders' | 'files';
+  path: string;
+  offset: number;
+  limit: number;
+  remainingCount: number;
+  remainingBytes: number;
+  matchedCount: number;
+  matchedBytes: number;
+  shownCount: number;
+  shownBytes: number;
+  rows: SuggestionRowDto[];
+}
+
+export interface QueueAddSuggestionRequest {
+  scanId: string;
+  ruleId: string;
+  folderPath: string;
+  minBytes?: number | null;
+  scope?: SuggestionScope;
 }
 
 // --- Slice 23: cleanup queue ---

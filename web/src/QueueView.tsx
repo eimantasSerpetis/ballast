@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   api,
   formatBytes,
@@ -13,6 +13,7 @@ import {
   type QueueResultStatus,
 } from './api';
 import { RiskBadge } from './QueueBits';
+import { useWindowedRows } from './useWindowedRows';
 
 /**
  * Cleanup queue page (slice 24): cross-scan entries + the full safe-delete chain.
@@ -47,6 +48,15 @@ export default function QueueView(props: { onChanged: () => void }) {
   const [resultsKind, setResultsKind] = useState<'delete' | 'undo'>('delete');
   const [log, setLog] = useState<QueueLogEntryDto[] | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const QUEUE_ROW_H = 38;
+  const queueEntries = queue?.entries ?? [];
+  const { start, end, topOffset, totalHeight, onScroll } = useWindowedRows({
+    count: queueEntries.length,
+    rowHeight: QUEUE_ROW_H,
+    scrollRef: listRef,
+    resetKey: queue?.count ?? 0,
+  });
 
   const load = useCallback(() => {
     api
@@ -249,43 +259,49 @@ export default function QueueView(props: { onChanged: () => void }) {
               <span className="col-mod">Added</span>
               <span className="col-action" aria-label="Actions" />
             </div>
-            {queue.entries.map((e) => (
-              <div key={e.path} className={`result-row ${e.isDirectory ? 'dir' : 'file'}`} title={e.path}>
-                <span className="col-name">
-                  {e.isDirectory && <span className="badge muted">folder</span>}
-                  <span className="queue-path">{e.path}</span>
-                  {e.missing && (
-                    <span
-                      className="badge missing"
-                      title="This path no longer exists on disk (checked when the queue is listed)"
-                    >
-                      missing
-                    </span>
-                  )}
-                </span>
-                <span className="col-risk">
-                  <RiskBadge risk={e.risk} />
-                </span>
-                <span className="col-size">{formatBytes(e.bytes)}</span>
-                <span className="col-scan queue-scan" title={e.sourceScanId === '' ? 'unknown' : e.sourceScanId}>
-                  {e.sourceScanId === '' ? '—' : `…${e.sourceScanId.slice(-8)}`}
-                </span>
-                <span className="col-mod">{formatRelative(e.addedUtc)}</span>
-                <span className="col-action">
-                  <button
-                    className="queue-delete"
-                    onClick={() => openConfirm({ kind: 'one', path: e.path })}
-                    disabled={busy}
-                    title="Delete this item (with confirmation)"
-                  >
-                    Delete
-                  </button>
-                  <button className="queue-remove" onClick={() => remove(e.path)} disabled={busy} title="Remove from queue">
-                    ✕
-                  </button>
-                </span>
+            <div className="windowed-body" ref={listRef} onScroll={onScroll}>
+              <div style={{ height: totalHeight, position: 'relative' }}>
+                <div style={{ position: 'absolute', top: topOffset, left: 0, right: 0 }}>
+                  {queueEntries.slice(start, end).map((e) => (
+                    <div key={e.path} className={`result-row ${e.isDirectory ? 'dir' : 'file'}`} title={e.path} style={{ height: QUEUE_ROW_H }}>
+                      <span className="col-name">
+                        {e.isDirectory && <span className="badge muted">folder</span>}
+                        <span className="queue-path">{e.path}</span>
+                        {e.missing && (
+                          <span
+                            className="badge missing"
+                            title="This path no longer exists on disk (checked when the queue is listed)"
+                          >
+                            missing
+                          </span>
+                        )}
+                      </span>
+                      <span className="col-risk">
+                        <RiskBadge risk={e.risk} />
+                      </span>
+                      <span className="col-size">{formatBytes(e.bytes)}</span>
+                      <span className="col-scan queue-scan" title={e.sourceScanId === '' ? 'unknown' : e.sourceScanId}>
+                        {e.sourceScanId === '' ? '—' : `…${e.sourceScanId.slice(-8)}`}
+                      </span>
+                      <span className="col-mod">{formatRelative(e.addedUtc)}</span>
+                      <span className="col-action">
+                        <button
+                          className="queue-delete"
+                          onClick={() => openConfirm({ kind: 'one', path: e.path })}
+                          disabled={busy}
+                          title="Delete this item (with confirmation)"
+                        >
+                          Delete
+                        </button>
+                        <button className="queue-remove" onClick={() => remove(e.path)} disabled={busy} title="Remove from queue">
+                          ✕
+                        </button>
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            ))}
+            </div>
           </div>
           <div className="queue-review-bar">
             <button onClick={runReview} disabled={busy}>
@@ -314,25 +330,10 @@ export default function QueueView(props: { onChanged: () => void }) {
               Freed {formatBytes(results.freedBytes)}.
             </p>
           )}
-          <div className="result-table results-table">
-            <div className="result-head">
-              <span className="col-name">Path</span>
-              <span className="col-size">Size</span>
-              <span className="col-risk">Status</span>
-              <span className="col-detail">Detail</span>
-            </div>
-            {results.results.length === 0 && <p className="empty">Nothing to do.</p>}
-            {results.results.map((r) => (
-              <div key={`${r.path}-${r.status}`} className={`result-row ${r.isDirectory ? 'dir' : 'file'}`} title={r.path}>
-                <span className="col-name">{r.path}</span>
-                <span className="col-size">{formatBytes(r.bytes)}</span>
-                <span className="col-risk">
-                  <span className={`badge status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
-                </span>
-                <span className="col-detail">{r.error ?? r.trashDestination ?? '—'}</span>
-              </div>
-            ))}
-          </div>
+          {results.results.length === 0 && <p className="empty">Nothing to do.</p>}
+          {results.results.length > 0 && (
+            <ResultCounts results={results.results} />
+          )}
           {resultsKind === 'delete' && (
             <button className="primary" onClick={undo} disabled={busy || !results.canUndo}>
               Undo last batch
@@ -377,6 +378,40 @@ export default function QueueView(props: { onChanged: () => void }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Per-item delete/undo results collapse to counts; only failures stay listed (slice 31). */
+function ResultCounts({ results }: { results: QueueDeleteResultDto['results'] }) {
+  const counts = new Map<QueueResultStatus, number>();
+  for (const r of results) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
+  const failures = results.filter((r) => r.status === 'failed');
+  const order: QueueResultStatus[] = ['recycled', 'permanent', 'restored', 'failed', 'missing'];
+  return (
+    <>
+      <p className="result-counts">
+        {order
+          .filter((status) => (counts.get(status) ?? 0) > 0)
+          .map((status) => (
+            <span key={status} className={`badge status-${status}`}>
+              {formatCount(counts.get(status) ?? 0)} {STATUS_LABEL[status]}
+            </span>
+          ))}
+      </p>
+      {failures.length > 0 && (
+        <div className="result-failures">
+          <h3>Failures ({failures.length})</h3>
+          <ul className="queue-path-list">
+            {failures.map((r) => (
+              <li key={`${r.path}-${r.status}`} title={r.path}>
+                <span className="fail-path">{r.path}</span>
+                <span className="queue-reason">{r.error ?? 'unknown error'}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -449,9 +484,12 @@ function ConfirmDialog(props: {
     <div className="dialog-overlay" role="dialog" aria-modal="true" aria-label="Confirm deletion">
       <div className="dialog dialog-wide">
         <h2>Confirm deletion</h2>
+        <p className="confirm-count">
+          {formatCount(t.totalCount)} item{t.totalCount === 1 ? '' : 's'}
+          <span className="confirm-count-size"> · {formatBytes(t.totalBytes)}</span>
+        </p>
         <p className="queue-totals">
-          {formatCount(t.totalCount)} item{t.totalCount === 1 ? '' : 's'}, {formatBytes(t.totalBytes)} — safe:{' '}
-          {formatCount(t.safeCount)} ({formatBytes(t.safeBytes)}), review: {formatCount(t.reviewCount)} (
+          safe: {formatCount(t.safeCount)} ({formatBytes(t.safeBytes)}), review: {formatCount(t.reviewCount)} (
           {formatBytes(t.reviewBytes)}), risky: {formatCount(t.riskyCount)} ({formatBytes(t.riskyBytes)})
         </p>
         {rows.missingItems.length > 0 && (

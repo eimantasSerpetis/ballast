@@ -74,7 +74,7 @@ export default function ResultsView(props: {
         {tab === 'tree' && <TreeView scanId={scanId} root={summary.rootPath} onQueued={onQueueChanged} />}
         {tab === 'stats' && <StatsTab scanId={scanId} onQueued={onQueueChanged} />}
         {tab === 'filters' && <FiltersTab scanId={scanId} onQueued={onQueueChanged} />}
-        {tab === 'suggestions' && <SuggestionsTab scanId={scanId} onQueued={onQueueChanged} />}
+        {tab === 'suggestions' && <SuggestionsTab scanId={scanId} rootPath={summary.rootPath} onQueued={onQueueChanged} />}
       </div>
     </div>
   );
