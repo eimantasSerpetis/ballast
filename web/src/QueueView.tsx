@@ -30,12 +30,12 @@ import PathCell from './PathCell';
  */
 
 const QUEUE_COLUMNS = [
-  { key: 'path', label: 'Path', defaultWidth: 360, minWidth: 80 },
-  { key: 'risk', label: 'Risk', defaultWidth: 56, minWidth: 44 },
-  { key: 'size', label: 'Size', defaultWidth: 76, minWidth: 56 },
-  { key: 'scan', label: 'Source scan', defaultWidth: 78, minWidth: 56 },
-  { key: 'added', label: 'Added', defaultWidth: 84, minWidth: 64 },
-  { key: 'action', label: 'Actions', defaultWidth: 120, minWidth: 104 },
+  { key: 'path', label: 'Path', defaultWidth: 340, minWidth: 60 },
+  { key: 'risk', label: 'Risk', defaultWidth: 56, minWidth: 36 },
+  { key: 'size', label: 'Size', defaultWidth: 76, minWidth: 48 },
+  { key: 'scan', label: 'Source scan', defaultWidth: 78, minWidth: 48 },
+  { key: 'added', label: 'Added', defaultWidth: 84, minWidth: 56 },
+  { key: 'action', label: 'Actions', defaultWidth: 112, minWidth: 104 },
 ];
 
 /** One delete/confirm target: the whole queue or a single path. */
@@ -310,7 +310,7 @@ export default function QueueView(props: { onChanged: () => void }) {
         </p>
       ) : (
         <>
-          <div className="result-table queue-table">
+          <div className="result-table queue-table" style={gridStyle}>
             <div className="result-head" style={gridStyle}>
               <span className="col-name">
                 <span className="col-label">Path</span>

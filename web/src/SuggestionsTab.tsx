@@ -34,10 +34,10 @@ type Risk = (typeof RISK_ORDER)[number];
 const RISK_LABEL: Record<Risk, string> = { safe: 'Safe', review: 'Review', risky: 'Risky' };
 
 const SUGGESTION_COLUMNS = [
-  { key: 'main', label: 'Path', defaultWidth: 220, minWidth: 56 },
-  { key: 'size', label: 'Size', defaultWidth: 56, minWidth: 40 },
-  { key: 'mod', label: 'Modified', defaultWidth: 62, minWidth: 48 },
-  { key: 'action', label: 'Actions', defaultWidth: 28, minWidth: 24 },
+  { key: 'main', label: 'Path', defaultWidth: 150, minWidth: 44 },
+  { key: 'size', label: 'Size', defaultWidth: 46, minWidth: 36 },
+  { key: 'mod', label: 'Modified', defaultWidth: 50, minWidth: 40 },
+  { key: 'action', label: 'Actions', defaultWidth: 24, minWidth: 24 },
 ];
 
 type ResizableHandleProps = ReturnType<typeof useResizableColumns>['handleProps'];
@@ -79,7 +79,7 @@ export default function SuggestionsTab(props: { scanId: string; rootPath: string
     risky: { ...DEFAULT_FILTER },
   });
   const [shown, setShown] = useState<Record<string, { shown: number; matched: number }>>({});
-  const { gridStyle, handleProps } = useResizableColumns('suggestions', SUGGESTION_COLUMNS);
+  const { gridStyle, handleProps } = useResizableColumns('suggestions', SUGGESTION_COLUMNS, 4);
 
   useEffect(() => {
     setData(null);
@@ -540,6 +540,7 @@ function RuleCard(props: {
       </header>
       <p className="suggestion-why muted">{group.explanation}</p>
       {message && <p className="suggestion-message" role="status">{message}</p>}
+      <div className="suggestion-table-scroll" style={gridStyle}>
       <div className="suggestion-col-head" style={gridStyle}>
         <span>
           <span className="col-label">Path</span>
@@ -605,6 +606,7 @@ function RuleCard(props: {
             </div>
           </div>
         )}
+      </div>
       </div>
       <ContextMenu menu={menu} onClose={close} />
     </section>

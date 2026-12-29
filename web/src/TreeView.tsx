@@ -7,9 +7,9 @@ import { useResizableColumns } from './useResizableColumns';
 import PathCell from './PathCell';
 
 const TREE_COLUMNS = [
-  { key: 'name', label: 'Name', defaultWidth: 420, minWidth: 80 },
-  { key: 'size', label: 'Size', defaultWidth: 80, minWidth: 56 },
-  { key: 'action', label: 'Actions', defaultWidth: 120, minWidth: 100 },
+  { key: 'name', label: 'Name', defaultWidth: 500, minWidth: 60 },
+  { key: 'size', label: 'Size', defaultWidth: 80, minWidth: 48 },
+  { key: 'action', label: 'Actions', defaultWidth: 104, minWidth: 100 },
 ];
 
 /**
@@ -141,7 +141,7 @@ export default function TreeView(props: { scanId: string; root: string; onQueued
         </p>
       )}
 
-      <div className="result-table tree-table">
+      <div className="result-table tree-table" style={gridStyle}>
         <div className="result-head" style={gridStyle}>
           <span className="col-name">
             <span className="col-label">Name</span>

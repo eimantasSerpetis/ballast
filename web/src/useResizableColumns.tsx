@@ -11,12 +11,14 @@ import {
 
 /**
  * Shared resizable table columns (slice 35, decision 82): every table in the results,
- * suggestions and queue views uses the same CSS-grid track string. The first column is
- * the flexible one (`minmax(min, 1fr)`); dragging a header border resizes the two
- * columns on either side of that border (the flexible first track absorbs the change
- * against the second column). Widths are persisted per table in localStorage,
- * double-click resets the table to defaults, and keyboard users can focus a handle and
- * use ArrowLeft / ArrowRight. The last column has no right-edge handle.
+ * suggestions and queue views uses the same CSS-grid track string. Columns have explicit
+ * pixel widths; the last column is flexible (`minmax(width, 1fr)`) so the table still
+ * fills its container when there is spare room. Dragging a header border resizes the
+ * column to the left of that border and pushes the following columns right (the table
+ * grows and scrolls horizontally if needed), so only the dragged border moves. Widths
+ * are persisted per table in localStorage, double-click resets the table to defaults,
+ * and keyboard users can focus a handle and use ArrowLeft / ArrowRight. The last column
+ * has no right-edge handle.
  */
 
 export interface ColumnSpec {
@@ -28,7 +30,7 @@ export interface ColumnSpec {
 
 type WidthMap = Record<string, number>;
 
-const STORAGE_PREFIX = 'ballast-cols:v1:';
+const STORAGE_PREFIX = 'ballast-cols:v3:';
 const MAX_WIDTH = 2000;
 const KEY_STEP = 16;
 
@@ -70,7 +72,7 @@ function saveWidths(tableId: string, widths: WidthMap) {
   }
 }
 
-/** Moves the border between `index` and `index + 1` by dx pixels, keeping the table total. */
+/** Resizes the column whose right border is being dragged (last column has no handle). */
 function applyBorderDelta(
   start: WidthMap,
   columns: ColumnSpec[],
@@ -78,28 +80,15 @@ function applyBorderDelta(
   dx: number,
 ): WidthMap {
   if (index < 0 || index >= columns.length - 1) return start;
-  if (index === 0) {
-    // The first track is flexible: growing it means shrinking the second column.
-    const right = columns[1];
-    const startRight = start[right.key] ?? right.defaultWidth;
-    return { ...start, [right.key]: clamp(Math.round(startRight - dx), right.minWidth, MAX_WIDTH) };
-  }
-  const left = columns[index];
-  const right = columns[index + 1];
-  const startLeft = start[left.key] ?? left.defaultWidth;
-  const startRight = start[right.key] ?? right.defaultWidth;
-  const minDx = Math.max(left.minWidth - startLeft, startRight - MAX_WIDTH);
-  const maxDx = Math.min(right.minWidth - startRight, MAX_WIDTH - startLeft);
-  if (minDx > maxDx) return start;
-  const delta = clamp(dx, minDx, maxDx);
+  const column = columns[index];
+  const startWidth = start[column.key] ?? column.defaultWidth;
   return {
     ...start,
-    [left.key]: Math.round(startLeft + delta),
-    [right.key]: Math.round(startRight - delta),
+    [column.key]: clamp(Math.round(startWidth + dx), column.minWidth, MAX_WIDTH),
   };
 }
 
-export function useResizableColumns(tableId: string, columns: ColumnSpec[]) {
+export function useResizableColumns(tableId: string, columns: ColumnSpec[], gap = 8) {
   const [widths, setWidths] = useState<WidthMap>(() => loadWidths(tableId, columns));
   const widthsRef = useRef(widths);
   const columnsRef = useRef(columns);
@@ -120,15 +109,21 @@ export function useResizableColumns(tableId: string, columns: ColumnSpec[]) {
     setWidths(next);
   }, []);
 
-  // Track string: first column flexes, the rest are fixed pixel widths.
+  // Track string: explicit pixel widths; the last column flexes to fill spare container room.
   const template = columns
-    .map((c, index) =>
-      index === 0
-        ? `minmax(${c.minWidth}px, 1fr)`
-        : `${clamp(widths[c.key] ?? c.defaultWidth, c.minWidth, MAX_WIDTH)}px`,
-    )
+    .map((c, index) => {
+      const width = clamp(widths[c.key] ?? c.defaultWidth, c.minWidth, MAX_WIDTH);
+      return index === columns.length - 1 ? `minmax(${width}px, 1fr)` : `${width}px`;
+    })
     .join(' ');
-  const gridStyle = { '--cols': template } as CSSProperties;
+  const totalWidth =
+    columns.reduce(
+      (sum, c) => sum + clamp(widths[c.key] ?? c.defaultWidth, c.minWidth, MAX_WIDTH),
+      0,
+    ) +
+    gap * Math.max(0, columns.length - 1) +
+    16;
+  const gridStyle = { '--cols': template, '--table-min': `${totalWidth}px` } as CSSProperties;
 
   const resetAll = useCallback(() => {
     commitWidths(defaultsFor(columnsRef.current));

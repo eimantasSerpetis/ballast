@@ -23,11 +23,11 @@ import PathCell from './PathCell';
 
 const TOP_OPTIONS = [25, 50, 100, 250, 500, 1000];
 const STATS_COLUMNS = [
-  { key: 'name', label: 'Path', defaultWidth: 400, minWidth: 80 },
-  { key: 'risk', label: 'Risk', defaultWidth: 56, minWidth: 44 },
-  { key: 'size', label: 'Size', defaultWidth: 80, minWidth: 56 },
-  { key: 'mod', label: 'Modified', defaultWidth: 96, minWidth: 76 },
-  { key: 'action', label: 'Actions', defaultWidth: 88, minWidth: 76 },
+  { key: 'name', label: 'Path', defaultWidth: 360, minWidth: 60 },
+  { key: 'risk', label: 'Risk', defaultWidth: 56, minWidth: 36 },
+  { key: 'size', label: 'Size', defaultWidth: 80, minWidth: 48 },
+  { key: 'mod', label: 'Modified', defaultWidth: 96, minWidth: 56 },
+  { key: 'action', label: 'Actions', defaultWidth: 80, minWidth: 76 },
 ];
 
 export default function StatsTab(props: { scanId: string; onQueued: () => void }) {
@@ -148,7 +148,7 @@ export default function StatsTab(props: { scanId: string; onQueued: () => void }
       ) : largest.rows.length === 0 ? (
         <p className="empty">Nothing to list.</p>
       ) : (
-        <div className="result-table">
+        <div className="result-table" style={gridStyle}>
           <div className="result-head" style={gridStyle}>
             <span className="col-name">
               <span className="col-label">Path</span>
